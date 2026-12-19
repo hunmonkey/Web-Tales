@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.tales.application.query.UnpagedSorted
 import org.tales.domain.model.Author
 import org.tales.domain.model.ReadProgress
 import org.tales.domain.model.ReadStatus
@@ -39,7 +40,6 @@ import org.tales.domain.service.LibraryLifecycle
 import org.tales.domain.service.SeriesLifecycle
 import org.tales.domain.service.SeriesMetadataLifecycle
 import org.tales.domain.service.TalesUserLifecycle
-import org.tales.infrastructure.jooq.UnpagedSorted
 import org.tales.infrastructure.search.SearchIndexLifecycle
 import java.time.LocalDate
 import java.time.LocalDateTime

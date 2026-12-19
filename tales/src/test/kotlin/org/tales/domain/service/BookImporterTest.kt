@@ -25,6 +25,7 @@ import org.tales.domain.model.MarkSelectedPreference
 import org.tales.domain.model.Media
 import org.tales.domain.model.PathContainedInPath
 import org.tales.domain.model.ReadList
+import org.tales.domain.model.SearchContext
 import org.tales.domain.model.TalesUser
 import org.tales.domain.model.ThumbnailBook
 import org.tales.domain.model.makeBook
@@ -533,7 +534,7 @@ class BookImporterTest(
       val books = bookRepository.findAllBySeriesId(series.id).sortedBy { it.number }
       assertThat(books).hasSize(1)
 
-      with(readListRepository.findByIdOrNull(readList.id)!!) {
+      with(readListRepository.findByIdOrNull(readList.id, SearchContext.empty())!!) {
         assertThat(bookIds).hasSize(1)
         assertThat(bookIds[0]).isEqualTo(books[0].id)
       }

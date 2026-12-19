@@ -4,6 +4,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
+import org.tales.application.query.UnpagedSorted
 import org.tales.domain.model.Book
 import org.tales.domain.model.BookMetadataPatchCapability
 import org.tales.domain.model.BookPageNumbered
@@ -15,7 +16,6 @@ import org.tales.domain.model.SearchContext
 import org.tales.domain.model.SearchOperator
 import org.tales.domain.persistence.BookRepository
 import org.tales.domain.service.BookConverter
-import org.tales.infrastructure.jooq.UnpagedSorted
 import org.tales.infrastructure.search.LuceneEntity
 
 private val logger = KotlinLogging.logger {}

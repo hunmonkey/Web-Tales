@@ -9,7 +9,7 @@ import org.tales.domain.model.Dimension
 import org.tales.domain.model.ThumbnailSeries
 import org.tales.domain.persistence.ThumbnailSeriesRepository
 import org.tales.infrastructure.jooq.SplitDslDaoBase
-import org.tales.infrastructure.jooq.TempTable.Companion.withTempTable
+import org.tales.infrastructure.jooq.TempTable.Companion.useTempTable
 import org.tales.jooq.main.Tables
 import org.tales.jooq.main.tables.records.ThumbnailSeriesRecord
 import java.net.URL
@@ -22,6 +22,7 @@ class ThumbnailSeriesDao(
 ) : SplitDslDaoBase(dslRW, dslRO),
   ThumbnailSeriesRepository {
   private val ts = Tables.THUMBNAIL_SERIES
+  private val s = Tables.SERIES
 
   override fun findByIdOrNull(thumbnailId: String): ThumbnailSeries? =
     dslRO
@@ -47,6 +48,22 @@ class ThumbnailSeriesDao(
       .and(ts.TYPE.eq(type.toString()))
       .fetchInto(ts)
       .map { it.toDomain() }
+
+  override fun getLibraryIdOrNull(thumbnailId: String): String? =
+    dslRO
+      .select(s.LIBRARY_ID)
+      .from(ts)
+      .leftJoin(s)
+      .on(ts.SERIES_ID.eq(s.ID))
+      .where(ts.ID.eq(thumbnailId))
+      .fetchOne(s.LIBRARY_ID)
+
+  override fun getSeriesIdOrNull(thumbnailId: String): String? =
+    dslRO
+      .select(ts.SERIES_ID)
+      .from(ts)
+      .where(ts.ID.eq(thumbnailId))
+      .fetchOne(ts.SERIES_ID)
 
   override fun findSelectedBySeriesIdOrNull(seriesId: String): ThumbnailSeries? =
     dslRO
@@ -117,8 +134,8 @@ class ThumbnailSeriesDao(
 
   @Transactional
   override fun deleteBySeriesIds(seriesIds: Collection<String>) {
-    dslRW.withTempTable(batchSize, seriesIds).use {
-      dslRW.deleteFrom(ts).where(ts.SERIES_ID.`in`(it.selectTempStrings())).execute()
+    dslRW.useTempTable(batchSize, seriesIds) { dsl, tempTable ->
+      dsl.deleteFrom(ts).where(ts.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 

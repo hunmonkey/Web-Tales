@@ -125,12 +125,6 @@
             </v-row>
 
             <v-row class="text-body-2">
-              <v-col class="py-1 pe-0" cols="auto">
-                <v-chip label small link :color="statusChip.color" :text-color="statusChip.text"
-                        :to="{name:'browse-libraries', params: {libraryId: series.libraryId }, query: {status: [new SearchConditionSeriesStatus(new SearchOperatorIs(series.metadata.status))]}}">
-                  {{ $t(`enums.series_status.${series.metadata.status}`) }}
-                </v-chip>
-              </v-col>
               <v-col class="py-1 pe-0" cols="auto" v-if="series.metadata.ageRating">
                 <v-chip label small link
                         :to="{name:'browse-libraries', params: {libraryId: series.libraryId }, query: {ageRating: [new SearchConditionAgeRating(new SearchOperatorIs(series.metadata.ageRating.toString()))]}}"
@@ -527,7 +521,6 @@ import {
 import Vue from 'vue'
 import {Location} from 'vue-router'
 import {BookDto} from '@/types/tales-books'
-import {SeriesStatus} from '@/types/enum-series'
 import FilterDrawer from '@/components/FilterDrawer.vue'
 import FilterList from '@/components/FilterList.vue'
 import SortList from '@/components/SortList.vue'
@@ -562,7 +555,6 @@ import {
   SearchConditionPublisher,
   SearchConditionReadStatus,
   SearchConditionSeriesId,
-  SearchConditionSeriesStatus,
   SearchConditionTag,
   SearchOperatorIs,
   SearchOperatorIsFalse,
@@ -605,7 +597,6 @@ export default Vue.extend({
   },
   data: function () {
     return {
-      SearchConditionSeriesStatus,
       SearchConditionPublisher,
       SearchConditionGenre,
       SearchConditionTag,
@@ -714,14 +705,12 @@ export default Vue.extend({
           } as NameValue)),
         },
       } as FiltersOptions
-      authorRoles.forEach((role: string) => {
+      // Creator roles are not offered as filters. One that an author chip on a
+      // detail page switched on is listed while it is active, so that it can be
+      // seen and switched off.
+      authorRoles.filter(role => this.filters[role]?.length).forEach((role: string) => {
         r[role] = {
           name: this.$t(`author_roles.${role}`).toString(),
-          search: async search => {
-            return (await this.$talesReferential.getAuthors(search, role, undefined, undefined, this.seriesId))
-              .content
-              .map(x => x.name)
-          },
           values: [{
             name: this.$t('filter.any').toString(),
             value: FILTER_ANY,
@@ -777,17 +766,6 @@ export default Vue.extend({
     },
     languageDisplay(): string {
       return tags(this.series.metadata.language)?.language()?.descriptions()[0] || this.series.metadata.language
-    },
-    statusChip(): object {
-      switch (this.series.metadata.status) {
-        case SeriesStatus.ABANDONED:
-          return {color: 'red darken-4', text: 'white'}
-        case SeriesStatus.ENDED:
-          return {color: 'green darken-4', text: 'white'}
-        case SeriesStatus.HIATUS:
-          return {color: 'orange darken-4', text: 'white'}
-      }
-      return {color: undefined, text: undefined}
     },
     sortOrFilterActive(): boolean {
       return sortOrFilterActive(this.sortActive, this.sortDefault, this.filters)

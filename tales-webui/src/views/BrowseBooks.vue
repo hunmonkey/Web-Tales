@@ -383,14 +383,12 @@ export default Vue.extend({
           } as NameValue)),
         },
       } as FiltersOptions
-      authorRoles.forEach((role: string) => {
+      // Creator roles are not offered as filters. One that an author chip on a
+      // detail page switched on is listed while it is active, so that it can be
+      // seen and switched off.
+      authorRoles.filter(role => this.filters[role]?.length).forEach((role: string) => {
         r[role] = {
           name: this.$t(`author_roles.${role}`).toString(),
-          search: async search => {
-            return (await this.$talesReferential.getAuthors(search, role, this.requestLibraryIds))
-              .content
-              .map(x => x.name)
-          },
           values: [{
             name: this.$t('filter.any').toString(),
             value: FILTER_ANY,

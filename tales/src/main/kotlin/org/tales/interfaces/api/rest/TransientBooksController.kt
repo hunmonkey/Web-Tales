@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.server.ResponseStatusException
 import org.tales.domain.model.CodedException
 import org.tales.domain.model.MediaNotReadyException
@@ -25,7 +26,9 @@ import org.tales.domain.service.TransientBookLifecycle
 import org.tales.infrastructure.openapi.OpenApiConfiguration
 import org.tales.infrastructure.web.getMediaTypeOrDefault
 import org.tales.infrastructure.web.toFilePath
+import org.tales.interfaces.api.getBookLastModified
 import org.tales.interfaces.api.rest.dto.PageDto
+import org.tales.interfaces.api.setNotModified
 import java.nio.file.NoSuchFileException
 import java.time.LocalDateTime
 
@@ -71,14 +74,23 @@ class TransientBooksController(
   fun getPageByTransientBookId(
     @PathVariable id: String,
     @PathVariable pageNumber: Int,
+    request: ServletWebRequest,
   ): ResponseEntity<ByteArray> =
     transientBookRepository.findByIdOrNull(id)?.let {
+      if (request.checkNotModified(getBookLastModified(it.media))) {
+        return@let ResponseEntity
+          .status(HttpStatus.NOT_MODIFIED)
+          .setNotModified(it.media)
+          .body(ByteArray(0))
+      }
+
       try {
         val pageContent = transientBookLifecycle.getBookPage(it, pageNumber)
 
         ResponseEntity
           .ok()
           .contentType(getMediaTypeOrDefault(pageContent.mediaType))
+          .setNotModified(it.media)
           .body(pageContent.bytes)
       } catch (ex: IndexOutOfBoundsException) {
         throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Page number does not exist")

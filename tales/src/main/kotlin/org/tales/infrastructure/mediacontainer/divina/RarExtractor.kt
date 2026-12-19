@@ -1,6 +1,7 @@
 package org.tales.infrastructure.mediacontainer.divina
 
 import com.github.junrar.Archive
+import com.github.junrar.exception.WrongPasswordException
 import com.github.junrar.rarfile.FileHeader
 import io.github.oshai.kotlinlogging.KotlinLogging
 import net.greypanther.natsort.CaseInsensitiveSimpleNaturalComparator
@@ -18,7 +19,7 @@ import org.tales.shelfview.infrastructure.archive.ensureArchiveCompressionRatio
 import org.tales.shelfview.infrastructure.archive.ensureArchiveEntrySize
 import org.tales.shelfview.infrastructure.archive.ensureArchiveImageDimension
 import org.tales.shelfview.infrastructure.archive.extractArchiveBytes
-import org.tales.shelfview.infrastructure.archive.withMetadataLimitedRar4
+import org.tales.shelfview.infrastructure.archive.withMetadataLimitedRar
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Path
@@ -37,7 +38,7 @@ class RarExtractor(
 ) : DivinaExtractor {
   private val natSortComparator: Comparator<String> = CaseInsensitiveSimpleNaturalComparator.getInstance()
 
-  override fun mediaTypes(): List<String> = listOf(MediaType.RAR_GENERIC.type, MediaType.RAR_4.type)
+  override fun mediaTypes(): List<String> = listOf(MediaType.RAR_GENERIC.type, MediaType.RAR_4.type, MediaType.RAR_5.type)
 
   override fun getEntries(
     path: Path,
@@ -47,12 +48,13 @@ class RarExtractor(
       validateArchive(rar)
       val budget = ArchiveReadBudget(archiveProperties)
       val entries = collectHeaders(rar, budget)
+      val solid = checkSolidRatio(entries)
 
       entries
         .map { entry ->
           try {
             if (entry.fullUnpackSize > archiveProperties.maxImageBytes) return@map analyzeOversizedEntry(rar, entry, budget)
-            ensureEntryWithinLimits(entry.fullUnpackSize, entry.fullPackSize)
+            ensureEntryWithinLimits(entry.fullUnpackSize, entry.fullPackSize.takeUnless { solid })
             val buffer = extractEntry(rar, entry, budget)
             val mediaType = buffer.inputStream().use { contentDetector.detectMediaType(it) }
             val dimension =
@@ -79,10 +81,12 @@ class RarExtractor(
     withRar(path) { rar ->
       validateArchive(rar)
       val budget = ArchiveReadBudget(archiveProperties)
+      val entries = collectHeaders(rar, budget)
+      val solid = checkSolidRatio(entries)
       val header =
-        collectHeaders(rar, budget).firstOrNull { it.fileName == entryName }
+        entries.firstOrNull { it.fileName == entryName }
           ?: throw EntryNotFoundException("Archive entry does not exist")
-      ensureEntryWithinLimits(header.fullUnpackSize, header.fullPackSize)
+      ensureEntryWithinLimits(header.fullUnpackSize, header.fullPackSize.takeUnless { solid })
       val bytes = extractEntry(rar, header, budget)
       validateImageBytes(bytes)
       bytes
@@ -91,12 +95,16 @@ class RarExtractor(
   private fun <T> withRar(
     path: Path,
     block: (Archive) -> T,
-  ): T = withMetadataLimitedRar4(path, archiveProperties, block)
+  ): T =
+    try {
+      withMetadataLimitedRar(path, archiveProperties, block)
+    } catch (_: WrongPasswordException) {
+      throw MediaUnsupportedException("Encrypted RAR archives are not supported", "ERR_1002")
+    }
 
   private fun validateArchive(rar: Archive) {
     if (rar.isEncrypted) throw MediaUnsupportedException("Encrypted RAR archives are not supported", "ERR_1002")
-    if (rar.mainHeader.isSolid) throw MediaUnsupportedException("Solid RAR archives are not supported", "ERR_1003")
-    if (rar.mainHeader.isMultiVolume) throw MediaUnsupportedException("Multi-Volume RAR archives are not supported", "ERR_1004")
+    if (rar.mainHeader?.isMultiVolume == true) throw MediaUnsupportedException("Multi-Volume RAR archives are not supported", "ERR_1004")
   }
 
   private fun collectHeaders(
@@ -111,6 +119,17 @@ class RarExtractor(
       if (!entry.isDirectory) result += entry
     }
     return result
+  }
+
+  /**
+   * The entries of a solid archive share one compressed stream, so the packed size of a single
+   * entry says nothing about it: the ratio is checked once over the whole archive instead.
+   * Reading one page still unpacks every entry before it (junrar skips them into a null sink).
+   */
+  private fun checkSolidRatio(entries: List<FileHeader>): Boolean {
+    if (entries.none { it.isSolid }) return false
+    ensureArchiveCompressionRatio(entries.sumOf { it.fullUnpackSize }, entries.sumOf { it.fullPackSize }, archiveProperties.maxCompressionRatio)
+    return true
   }
 
   private fun extractEntry(
@@ -155,7 +174,7 @@ class RarExtractor(
 
   private fun ensureEntryWithinLimits(
     unpackedSize: Long,
-    packedSize: Long,
+    packedSize: Long?,
   ) {
     ensureArchiveEntrySize(unpackedSize, archiveProperties.maxImageBytes, "SHELFVIEW_ARCHIVE_ENTRY_TOO_LARGE")
     ensureArchiveCompressionRatio(unpackedSize, packedSize, archiveProperties.maxCompressionRatio)

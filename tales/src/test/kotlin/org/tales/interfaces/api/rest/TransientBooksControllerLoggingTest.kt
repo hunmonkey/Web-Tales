@@ -5,6 +5,9 @@ import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.server.ResponseStatusException
 import org.tales.captureLogs
 import org.tales.domain.model.Book
@@ -39,7 +42,7 @@ class TransientBooksControllerLoggingTest {
 
     val logs =
       captureLogs(TransientBooksController::class.java) {
-        assertThatThrownBy { controller.getPageByTransientBookId(TRANSIENT_BOOK_ID, 1) }
+        assertThatThrownBy { controller.getPageByTransientBookId(TRANSIENT_BOOK_ID, 1, ServletWebRequest(MockHttpServletRequest(), MockHttpServletResponse())) }
           .isInstanceOf(ResponseStatusException::class.java)
       }.rendered
 

@@ -3,10 +3,6 @@ package org.tales.application.gui
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.application
-import org.tales.RB
-import org.tales.infrastructure.web.WebServerEffectiveSettings
-import org.tales.openExplorer
-import org.tales.openUrl
 import org.jetbrains.compose.resources.decodeToSvgPainter
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.ApplicationArguments
@@ -16,6 +12,10 @@ import org.springframework.core.env.Environment
 import org.springframework.core.io.ClassPathResource
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.tales.RB
+import org.tales.infrastructure.web.WebServerEffectiveSettings
+import org.tales.openExplorer
+import org.tales.openUrl
 import java.io.File
 
 @Profile("!test")

@@ -1,5 +1,7 @@
 package org.tales.interfaces.api
 
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.http.ResponseEntity
 import org.tales.domain.model.Media
 import org.tales.infrastructure.web.setCachePrivate
@@ -27,3 +29,15 @@ fun ResponseEntity.BodyBuilder.setNotModified(media: Media): ResponseEntity.Body
  * see the current version of.
  */
 fun ResponseEntity.BodyBuilder.setImageLastModified(media: Media): ResponseEntity.BodyBuilder = this.lastModified(getBookLastModified(media))
+
+fun unpackPageParams(
+  unpaged: Boolean,
+  page: Pageable,
+): Pageable =
+  if (unpaged)
+    Pageable.unpaged()
+  else
+    PageRequest.of(
+      page.pageNumber,
+      page.pageSize,
+    )

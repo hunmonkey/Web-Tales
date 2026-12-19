@@ -118,7 +118,6 @@ import LibraryActionsMenu from '@/components/menus/LibraryActionsMenu.vue'
 import PageSizeSelect from '@/components/PageSizeSelect.vue'
 import {parseQuerySort} from '@/functions/query-params'
 import {ReadStatus} from '@/types/enum-books'
-import {SeriesStatus} from '@/types/enum-series'
 import {
   LIBRARY_CHANGED,
   LIBRARY_DELETED,
@@ -165,7 +164,6 @@ import {
   SearchConditionReleaseDate,
   SearchConditionSeries,
   SearchConditionSeriesId,
-  SearchConditionSeriesStatus,
   SearchConditionSharingLabel,
   SearchConditionTag,
   SearchOperatorAfter,
@@ -178,7 +176,6 @@ import {
   SearchOperatorIsTrue,
   SeriesSearch,
 } from '@/types/tales-search'
-import i18n from '@/i18n'
 import {objIsEqual} from '@/functions/object'
 import {
   FILTER_ANY,
@@ -375,13 +372,6 @@ export default Vue.extend({
     },
     filterOptionsPanel(): FiltersOptions {
       const r = {
-        status: {
-          name: this.$t('filter.status').toString(), values: Object.values(SeriesStatus).map(x => ({
-            name: i18n.t(`enums.series_status.${x}`),
-            value: new SearchConditionSeriesStatus(new SearchOperatorIs(x)),
-            nValue: new SearchConditionSeriesStatus(new SearchOperatorIsNot(x)),
-          } as NameValue)),
-        },
         genre: {
           name: this.$t('filter.genre').toString(),
           values: [
@@ -449,14 +439,12 @@ export default Vue.extend({
           ],
         },
       } as FiltersOptions
-      authorRoles.forEach((role: string) => {
+      // Creator roles are not offered as filters. One that an author chip on a
+      // detail page switched on is listed while it is active, so that it can be
+      // seen and switched off.
+      authorRoles.filter(role => this.filters[role]?.length).forEach((role: string) => {
         r[role] = {
           name: this.$t(`author_roles.${role}`).toString(),
-          search: async search => {
-            return (await this.$talesReferential.getAuthors(search, role, this.requestLibraryIds))
-              .content
-              .map(x => x.name)
-          },
           values: [{
             name: this.$t('filter.any').toString(),
             value: FILTER_ANY,
@@ -561,9 +549,8 @@ export default Vue.extend({
 
       // get filter from query params or local storage and validate with available filter values
       let activeFilters: any
-      if (route.query.status || route.query.readStatus || route.query.genre || route.query.tag || route.query.language || route.query.ageRating || route.query.publisher || authorRoles.some(role => role in route.query) || route.query.complete || route.query.oneshot || route.query.sharingLabel || route.query.deleted) {
+      if (route.query.readStatus || route.query.genre || route.query.tag || route.query.language || route.query.ageRating || route.query.publisher || authorRoles.some(role => role in route.query) || route.query.complete || route.query.oneshot || route.query.sharingLabel || route.query.deleted) {
         activeFilters = {
-          status: route.query.status || [],
           readStatus: route.query.readStatus || [],
           genre: route.query.genre || [],
           tag: route.query.tag || [],
@@ -602,7 +589,6 @@ export default Vue.extend({
     },
     validateFilters(filters: FiltersActive): FiltersActive {
       const validFilter = {
-        status: this.$_.intersectionWith(filters.status, extractFilterOptionsValues(this.filterOptionsPanel.status.values), objIsEqual) || [],
         readStatus: this.$_.intersectionWith(filters.readStatus, extractFilterOptionsValues(this.filterOptionsList.readStatus.values), objIsEqual) || [],
         genre: this.$_.intersectionWith(filters.genre, extractFilterOptionsValues(this.filterOptions.genre), objIsEqual) || [],
         tag: this.$_.intersectionWith(filters.tag, extractFilterOptionsValues(this.filterOptions.tag), objIsEqual) || [],
@@ -722,7 +708,6 @@ export default Vue.extend({
           this.$store.getters.getLibrariesPinned.map((it: LibraryDto) => new SearchConditionLibraryId(new SearchOperatorIs(it.id))),
         ))
       }
-      if (this.filters.status && this.filters.status.length > 0) this.filtersMode?.status?.allOf ? conditions.push(new SearchConditionAllOfSeries(this.filters.status)) : conditions.push(new SearchConditionAnyOfSeries(this.filters.status))
       if (this.filters.readStatus && this.filters.readStatus.length > 0) conditions.push(new SearchConditionAnyOfSeries(this.filters.readStatus))
       if (this.filters.genre && this.filters.genre.length > 0) this.filtersMode?.genre?.allOf ? conditions.push(new SearchConditionAllOfSeries(this.filters.genre)) : conditions.push(new SearchConditionAnyOfSeries(this.filters.genre))
       if (this.filters.tag && this.filters.tag.length > 0) this.filtersMode?.tag?.allOf ? conditions.push(new SearchConditionAllOfSeries(this.filters.tag)) : conditions.push(new SearchConditionAnyOfSeries(this.filters.tag))

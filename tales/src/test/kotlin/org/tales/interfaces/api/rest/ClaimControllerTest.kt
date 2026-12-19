@@ -1,5 +1,12 @@
 package org.tales.interfaces.api.rest
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runTest
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -11,13 +18,21 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.tales.domain.persistence.TalesUserRepository
 
 @SpringBootTest
 @AutoConfigureMockMvc(printOnlyOnFailure = false)
 @ActiveProfiles("test")
 class ClaimControllerTest(
   @Autowired private val mockMvc: MockMvc,
+  @Autowired private val userRepository: TalesUserRepository,
 ) {
+  @BeforeEach
+  @AfterEach
+  fun setup() {
+    userRepository.deleteAll()
+  }
+
   @ParameterizedTest
   @ValueSource(strings = ["user", "user@domain"])
   fun `given unclaimed server when claiming with invalid email address then returns bad request`(email: String) {
@@ -41,4 +56,30 @@ class ClaimControllerTest(
         status { isOk() }
       }
   }
+
+  @Test
+  fun `given unclaimed server when concurrently claiming then only one succeeds`() =
+    runTest {
+      val requestsCount = 10
+
+      val responses =
+        (1..requestsCount)
+          .map { index ->
+            async(Dispatchers.IO) {
+              runCatching {
+                mockMvc
+                  .post("/api/v1/claim") {
+                    header("X-Tales-Email", "admin$index@example.com")
+                    header("X-Tales-Password", "password")
+                  }.andReturn()
+                  .response.status
+              }.getOrDefault(500)
+            }
+          }.awaitAll()
+
+      assertThat(userRepository.count()).isEqualTo(1)
+
+      assertThat(responses.count { it == 200 }).isEqualTo(1)
+      assertThat(responses.count { it != 200 }).isEqualTo(requestsCount - 1)
+    }
 }

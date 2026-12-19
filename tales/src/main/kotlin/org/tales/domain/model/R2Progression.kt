@@ -1,6 +1,6 @@
 package org.tales.domain.model
 
-import org.tales.language.toZonedDateTime
+import org.tales.language.toUTCZoned
 import java.time.ZonedDateTime
 
 data class R2Progression(
@@ -11,7 +11,7 @@ data class R2Progression(
 
 fun ReadProgress.toR2Progression() =
   R2Progression(
-    modified = readDate.toZonedDateTime(),
+    modified = readDate.toUTCZoned(),
     device = R2Device(deviceId, deviceName),
     locator = locator ?: R2Locator("", ""),
   )

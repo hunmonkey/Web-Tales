@@ -36,6 +36,7 @@ import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.multipart.MultipartFile
 import org.springframework.web.server.ResponseStatusException
+import org.tales.application.query.UnpagedSorted
 import org.tales.application.tasks.HIGHEST_PRIORITY
 import org.tales.application.tasks.HIGH_PRIORITY
 import org.tales.application.tasks.LOWEST_PRIORITY
@@ -62,7 +63,6 @@ import org.tales.domain.persistence.ThumbnailBookRepository
 import org.tales.domain.service.BookAnalyzer
 import org.tales.domain.service.BookLifecycle
 import org.tales.infrastructure.image.ImageAnalyzer
-import org.tales.infrastructure.jooq.UnpagedSorted
 import org.tales.infrastructure.mediacontainer.ContentDetector
 import org.tales.infrastructure.openapi.OpenApiConfiguration
 import org.tales.infrastructure.openapi.PageableAsQueryParam
@@ -322,7 +322,7 @@ class BookController(
     @PathVariable bookId: String,
   ): BookDto =
     bookDtoRepository.findByIdOrNull(bookId, principal.user.id)?.let {
-      contentRestrictionChecker.checkContentRestriction(principal.user, it)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, it)
 
       it.restrictUrl(!principal.user.isAdmin)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
@@ -333,7 +333,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
     @PathVariable bookId: String,
   ): BookDto {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
 
     return bookDtoRepository
       .findPreviousInSeriesOrNull(bookId, principal.user.id)
@@ -347,7 +347,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
     @PathVariable bookId: String,
   ): BookDto {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
 
     return bookDtoRepository
       .findNextInSeriesOrNull(bookId, principal.user.id)
@@ -361,10 +361,10 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
     @PathVariable(name = "bookId") bookId: String,
   ): List<ReadListDto> {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
 
     return readListRepository
-      .findAllContainingBookId(bookId, principal.user.getAuthorizedLibraryIds(null), principal.user.restrictions)
+      .findAllContainingBookId(bookId, SearchContext(principal.user))
       .map { it.toDto() }
   }
 
@@ -378,7 +378,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
     @PathVariable bookId: String,
   ): ByteArray {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
 
     return bookLifecycle.getThumbnailBytes(bookId)?.bytes ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
   }
@@ -391,7 +391,8 @@ class BookController(
     @PathVariable(name = "bookId") bookId: String,
     @PathVariable(name = "thumbnailId") thumbnailId: String,
   ): ByteArray {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBookThumbnail(principal.user, thumbnailId)
 
     return bookLifecycle.getThumbnailBytesByThumbnailId(bookId, thumbnailId)?.bytes
       ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
@@ -403,7 +404,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
     @PathVariable(name = "bookId") bookId: String,
   ): Collection<ThumbnailBookDto> {
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookId)
 
     return thumbnailBookRepository
       .findAllByBookId(bookId)
@@ -449,9 +450,12 @@ class BookController(
     @PathVariable(name = "bookId") bookId: String,
     @PathVariable(name = "thumbnailId") thumbnailId: String,
   ) {
-    thumbnailBookRepository.findByIdOrNull(thumbnailId)?.let {
-      thumbnailBookRepository.markSelected(it)
-      eventPublisher.publishEvent(DomainEvent.ThumbnailBookAdded(it.copy(selected = true)))
+    bookRepository.findByIdOrNull(bookId)?.let { book ->
+      thumbnailBookRepository.findByIdOrNull(thumbnailId)?.let { poster ->
+        if (poster.bookId != book.id) throw ResponseStatusException(HttpStatus.BAD_REQUEST)
+        thumbnailBookRepository.markSelected(poster)
+        eventPublisher.publishEvent(DomainEvent.ThumbnailBookAdded(poster.copy(selected = true)))
+      } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
   }
 
@@ -464,12 +468,15 @@ class BookController(
     @PathVariable(name = "bookId") bookId: String,
     @PathVariable(name = "thumbnailId") thumbnailId: String,
   ) {
-    thumbnailBookRepository.findByIdOrNull(thumbnailId)?.let {
-      try {
-        bookLifecycle.deleteThumbnailForBook(it)
-      } catch (e: IllegalArgumentException) {
-        throw ResponseStatusException(HttpStatus.BAD_REQUEST, e.message)
-      }
+    bookRepository.findByIdOrNull(bookId)?.let { book ->
+      thumbnailBookRepository.findByIdOrNull(thumbnailId)?.let { poster ->
+        if (poster.bookId != book.id) throw ResponseStatusException(HttpStatus.BAD_REQUEST)
+        try {
+          bookLifecycle.deleteThumbnailForBook(poster)
+        } catch (e: IllegalArgumentException) {
+          throw ResponseStatusException(HttpStatus.BAD_REQUEST, e.message)
+        }
+      } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
   }
 
@@ -480,7 +487,7 @@ class BookController(
     @PathVariable bookId: String,
   ): List<PageDto> =
     bookRepository.findByIdOrNull(bookId)?.let { book ->
-      contentRestrictionChecker.checkContentRestriction(principal.user, book)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       val media = mediaRepository.findById(book.id)
       when (media.status) {
@@ -557,7 +564,7 @@ class BookController(
           .body(ByteArray(0))
       }
 
-      contentRestrictionChecker.checkContentRestriction(principal.user, book)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       try {
         val pageContent = bookLifecycle.getBookPage(book, pageNumber, resizeTo = 300)
@@ -615,7 +622,7 @@ class BookController(
           .body(null)
       }
 
-      contentRestrictionChecker.checkContentRestriction(principal.user, book)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       val extension =
         mediaRepository.findExtensionByIdOrNull(book.id) as? MediaExtensionEpub
@@ -739,7 +746,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
   ) {
     bookRepository.findByIdOrNull(bookId)?.let { book ->
-      contentRestrictionChecker.checkContentRestriction(principal.user, book)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       try {
         if (readProgress.completed != null && readProgress.completed)
@@ -760,7 +767,7 @@ class BookController(
     @AuthenticationPrincipal principal: TalesPrincipal,
   ) {
     bookRepository.findByIdOrNull(bookId)?.let { book ->
-      contentRestrictionChecker.checkContentRestriction(principal.user, book)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       bookLifecycle.deleteReadProgress(book, principal.user)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)

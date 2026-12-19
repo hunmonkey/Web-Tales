@@ -91,7 +91,7 @@ class TransientBookLifecycleTest(
         Media(),
       )
 
-    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, 15F, null, null, null, null, null, emptyList())
+    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, 15F, null, null, null, null, null, null, emptyList())
     every { mockProvider.getSeriesMetadataFromBook(any(), any()) } returns SeriesMetadataPatch("BATMAN", null, null, null, null, null, null, null, null, null, emptySet())
 
     val (seriesId, number) = transientBookLifecycle.getMetadata(book)
@@ -113,7 +113,7 @@ class TransientBookLifecycleTest(
         Media(),
       )
 
-    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, null, null, null, null, null, null, emptyList())
+    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, null, null, null, null, null, null, null, emptyList())
     every { mockProvider.getSeriesMetadataFromBook(any(), any()) } returns SeriesMetadataPatch(null, null, null, null, null, null, null, null, null, null, emptySet())
 
     val (seriesId, number) = transientBookLifecycle.getMetadata(book)
@@ -135,7 +135,7 @@ class TransientBookLifecycleTest(
         Media(),
       )
 
-    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, null, null, null, null, null, null, emptyList())
+    every { mockProvider.getBookMetadataFromBook(any()) } returns BookMetadataPatch(null, null, null, null, null, null, null, null, null, null, emptyList())
     every { mockProvider.getSeriesMetadataFromBook(any(), any()) } returns SeriesMetadataPatch(" ", null, null, null, null, null, null, null, null, null, emptySet())
 
     val (seriesId, number) = transientBookLifecycle.getMetadata(book)

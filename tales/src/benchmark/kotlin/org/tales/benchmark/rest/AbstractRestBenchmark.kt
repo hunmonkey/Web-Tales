@@ -11,32 +11,21 @@ import org.tales.interfaces.api.rest.SeriesController
 
 internal const val DEFAULT_PAGE_SIZE = 20
 
+@Suppress("SpringJavaInjectionPointsAutowiringInspection")
 abstract class AbstractRestBenchmark : AbstractBenchmark() {
-  companion object {
-    lateinit var userRepository: TalesUserRepository
-    lateinit var seriesController: SeriesController
-    lateinit var bookController: BookController
-  }
+  @Autowired
+  protected lateinit var userRepository: TalesUserRepository
 
   @Autowired
-  fun setUserRepository(repository: TalesUserRepository) {
-    userRepository = repository
-  }
+  protected lateinit var seriesController: SeriesController
 
   @Autowired
-  fun setSeriesController(controller: SeriesController) {
-    seriesController = controller
-  }
-
-  @Autowired
-  fun setBookController(controller: BookController) {
-    bookController = controller
-  }
+  protected lateinit var bookController: BookController
 
   protected lateinit var principal: TalesPrincipal
 
   @Setup(Level.Trial)
-  fun prepareData() {
+  open fun prepareData() {
     principal =
       TalesPrincipal(
         userRepository.findByEmailIgnoreCaseOrNull("admin@example.org")

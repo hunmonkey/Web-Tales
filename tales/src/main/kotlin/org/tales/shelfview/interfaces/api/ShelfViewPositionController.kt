@@ -107,7 +107,7 @@ class ShelfViewPositionController(
     bookId: String,
     principal: TalesPrincipal,
   ) = bookDtoRepository.findByIdOrNull(bookId, principal.user.id)?.also {
-    contentRestrictionChecker.checkContentRestriction(principal.user, it)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, it)
   } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
   private fun talesFixedPagePositionOrNull(

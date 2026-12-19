@@ -12,18 +12,6 @@
           :label="$t('server_settings.label_thumbnail_size')"
           hide-details
         />
-        <v-checkbox
-          v-model="form.deleteEmptyCollections"
-          @change="$v.form.deleteEmptyCollections.$touch()"
-          :label="$t('server_settings.label_delete_empty_collections')"
-          hide-details
-        />
-        <v-checkbox
-          v-model="form.deleteEmptyReadLists"
-          @change="$v.form.deleteEmptyReadLists.$touch()"
-          :label="$t('server_settings.label_delete_empty_readlists')"
-          hide-details
-        />
         <v-text-field
           v-model="form.taskPoolSize"
           @input="$v.form.taskPoolSize.$touch()"
@@ -151,8 +139,6 @@ export default Vue.extend({
   components: {ConfirmationDialog},
   data: () => ({
     form: {
-      deleteEmptyCollections: false,
-      deleteEmptyReadLists: false,
       rememberMeDurationDays: 365,
       renewRememberMeKey: false,
       thumbnailSize: ThumbnailSizeDto.DEFAULT,
@@ -165,8 +151,6 @@ export default Vue.extend({
   }),
   validations: {
     form: {
-      deleteEmptyCollections: {},
-      deleteEmptyReadLists: {},
       rememberMeDurationDays: {
         minValue: minValue(1),
         required,
@@ -241,10 +225,6 @@ export default Vue.extend({
     async saveSettings() {
       const newSettings = {}
       let thumbnailSizeHasChanged = false
-      if (this.$v.form?.deleteEmptyCollections?.$dirty)
-        this.$_.merge(newSettings, {deleteEmptyCollections: this.form.deleteEmptyCollections})
-      if (this.$v.form?.deleteEmptyReadLists?.$dirty)
-        this.$_.merge(newSettings, {deleteEmptyReadLists: this.form.deleteEmptyReadLists})
       if (this.$v.form?.rememberMeDurationDays?.$dirty)
         this.$_.merge(newSettings, {rememberMeDurationDays: this.form.rememberMeDurationDays})
       if (this.$v.form?.renewRememberMeKey?.$dirty)

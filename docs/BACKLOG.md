@@ -2132,3 +2132,120 @@ Group 4 - public documents:
 - Production: whether any library has `CBZ 자동 변환` or `확장자 복구` on
   (both rewrite original files), and how the server checkout follows the
   rewritten history at the next deploy.
+
+## Upstream 1.30.3, dependency advisories, UI trimming, upstream links, 2026-12-19
+
+Owner request: fix the 26 dependency advisories, merge upstream 1.30.3, trim
+the upstream leftovers still on screen, and correct the wrong upstream
+addresses. All four were approved together; the merge brings Gradle 9.8.2,
+Kotlin 2.4.10 and Spring Boot 3.5.16 with it. A move to Vue 3 was not asked
+for and was not made.
+
+- [x] SV-1341 Upstream 1.24.4 -> 1.30.3 merged file by file
+  ([ADR-0024](ADR/ADR-0024-upstream-sync-by-file-merge.md),
+  `docs/UPSTREAM_SYNC.md`). Left out: the second web UI (`next-ui`) and
+  everything that wires it in, upstream icon artwork, Kobo/KOReader changes
+  (removed here by ADR-0017), upstream's repository housekeeping.
+  - Database: upstream migrations `20260929165528` (notable entities) and
+    `20261002174155` (missing indices) are taken as they are; the tasks
+    database gets `20261002175358`. Upstream `V20260225161438__tags_view.sql`
+    is older than migrations already applied, so its statement is carried by
+    `V20261219120000__series_and_book_tag_view.sql`. `BOOK_PROJECTION` and the
+    KOReader hash reset are not added.
+  - HTTP sessions are stored in a third SQLite file, `sessions.sqlite`, in the
+    configuration directory (upstream's new default). A login survives a
+    restart; the first start after this change signs everyone out once.
+  - RAR5 and solid RAR are read by the same extractor as RAR4 (junrar 8). The
+    native `libarchive` dependency is gone, from `Dockerfile.web-tales` too.
+    The archive limits stay in front of it; a solid archive has its
+    compression ratio checked over the whole archive, because its entries
+    share one stream. `Rar5Extractor` and its test were removed; its three
+    tests now run against `RarExtractor` without the "native library present"
+    condition, with new tests over every sample archive.
+  - The sample RAR files had been renamed by patching bytes, which left their
+    header checksums wrong. junrar 7 never checked; junrar 8 does. The
+    checksums of four samples were recomputed (checked first against
+    upstream's untouched files).
+  - `GET /api/v1/settings` answers any signed-in user with the upload size
+    limit only; an administrator still gets everything (upstream change).
+  - Taken with the range although nothing here uses it yet: v2 referential
+    endpoints (the web UI's filter lookups now call them), notable entities
+    from ComicInfo, a problem-details error advice for a future v3 API.
+  - Removed after the merge because they only serve excluded features:
+    KOReader hash handling in the scanner and its tests, the tray menu label
+    and locale keys for the second UI.
+  - `tales/docs/openapi.json` regenerated: version 1.30.3, 164 paths.
+- [x] SV-1342 `npm audit --omit=dev`: 26 -> 14 (critical 2 -> 0, high 9 -> 2,
+  moderate 10 -> 7, low 5 -> 5); whole tree 125 -> 94. Done with
+  `npm audit fix` (no `--force`), upstream's `axios` and `qs` versions, and an
+  override that gives `request` a patched `form-data` and `qs`. No new
+  dependency, no major version jump. What remains cannot be fixed on Vue 2:
+  `vue-i18n` 8 and `vuetify` 2 (high; the affected functions are not called
+  with outside input here - the locale guard in `i18n.ts` is the reason for
+  the first), the `request` chain under the EPUB reader (installed, not in the
+  bundle) and the Vue 2 template-compiler advisories (templates are compiled
+  at build time).
+- [x] SV-1343 Upstream leftovers taken off the screen, web UI only; no API,
+  DTO or database change, so it can be put back by reverting the files.
+  - Creator-role filters are no longer offered in the three filter panels. A
+    role filter that an author chip switched on is still listed while active,
+    so it can be seen and switched off.
+  - Publication status: the filter and the `연재` chip on the series page are
+    gone. Old `?status=` links are ignored.
+  - Library dialog: the metadata tab is gone; the values are still sent back
+    unchanged. A new library starts with name and folder only; `고급 설정`
+    shows the scanner and options tabs.
+  - Server settings: the two "delete empty collections / read lists after a
+    scan" checkboxes are gone; the stored values are not touched.
+- [x] SV-1344 Upstream addresses corrected in `docs/UPSTREAM_SYNC.md` and
+  `SHELFVIEW_MASTER_DEVELOPMENT_PLAN.md` (repository, developer guide, Docker,
+  libraries and API documentation; each address was requested and answered
+  200). The development profile no longer allows a stranger's site as a
+  cross-origin caller, and API examples no longer point at that site or name
+  the upstream author.
+
+### Verified
+
+- Server, on the final tree: `ktlintCheck` passes; `:tales:test` 226 classes,
+  1245 tests, 0 failures, 0 skipped (1141 with 3 skipped before the merge);
+  `generateOpenApiDocs` boots the application and writes the API description.
+- Web UI: lint clean, `tsc --noEmit` exit 0, 50 suites / 379 tests, build
+  complete (type checker skipped, as in CI and the Docker image).
+- JAR built the way the Docker image builds it: 201 static web files and
+  `index.html` inside, the five new migrations inside, no native archive
+  library.
+- Rehearsal on a copy of the production database (schema `20260906120000`,
+  11 libraries, 427 series, 5661 books): the three migrations applied, the
+  counts were unchanged, `/` 200, `/actuator/health` UP, and with a throwaway
+  account that existed only in the copy: libraries, series, books, the v2
+  lookups, settings, thumbnails and a reader manifest all answered 200. In a
+  browser: sign-in, a library's series list, and the add-library dialog with
+  its `고급 설정` switch. The copy was deleted afterwards.
+
+### Not verified
+
+- Page images and text on real books (the rehearsal machine has no media
+  folders), EPUB, real phones.
+- RAR5 and solid RAR on real books; only the sample archives were read.
+- The desktop packaging (`conveyor.conf`, tray) was merged but not built.
+
+### Left for an owner decision
+
+- Phase D (SV-1230 onward): removing the server side of the trimmed features.
+  It is irreversible, needs ADR-0019 accepted and the SV-1238 backup gate.
+- Author chips on detail pages still filter by creator. Removing that too
+  means removing the three chip links and their query handling.
+- Text left without a user: `filter.status`, the two delete-empty labels, the
+  metadata-tab labels of the library dialog; `getAuthors` and
+  `SearchConditionSeriesStatus` in the web client.
+- The remaining advisories need Vue 3 / Vuetify 3 and a move off vue-cli 5 and
+  jest 27 (80 of the 94 are development tooling that is never shipped).
+- The cover shown for a book without one, `tales-webui/src/assets/cover.svg`,
+  is still the upstream logo.
+- Closing a browser tab breaks its event stream; the catch-all error handler
+  then logs a 500 and fails to write a JSON body into an event stream. Log
+  noise only; it predates this work.
+- `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md` still name
+  1.24.4 as the base.
+- Reading one page of a solid RAR unpacks every entry before it (upstream's
+  behaviour). A large solid archive will be slow to page through.

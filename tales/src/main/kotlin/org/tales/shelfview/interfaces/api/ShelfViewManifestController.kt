@@ -48,7 +48,7 @@ class ShelfViewManifestController(
     @PathVariable bookId: String,
   ): ShelfViewManifestDto {
     val book = bookDtoRepository.findByIdOrNull(bookId, principal.user.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-    contentRestrictionChecker.checkContentRestriction(principal.user, book)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
     val media = mediaRepository.findByIdOrNull(book.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     ensureReady(media)

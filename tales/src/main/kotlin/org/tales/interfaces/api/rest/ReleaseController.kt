@@ -5,17 +5,13 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.core.ParameterizedTypeReference
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.reactive.function.client.WebClient
-import org.springframework.web.server.ResponseStatusException
 import org.tales.infrastructure.openapi.OpenApiConfiguration
-import org.tales.infrastructure.security.TalesPrincipal
 import org.tales.interfaces.api.rest.dto.GithubReleaseDto
 import org.tales.interfaces.api.rest.dto.ReleaseDto
 import java.util.concurrent.TimeUnit
@@ -42,12 +38,10 @@ class ReleaseController(
   @GetMapping
   @PreAuthorize("hasRole('ADMIN')")
   @Operation(summary = "List releases")
-  fun getReleases(
-    @AuthenticationPrincipal principal: TalesPrincipal,
-  ): List<ReleaseDto> =
+  fun getReleases(): List<ReleaseDto> =
     cache
       .get("releases") { fetchGitHubReleases() }
-      ?.let { releases ->
+      .let { releases ->
         releases.mapIndexed { index, ghRel ->
           ReleaseDto(
             ghRel.tagName,
@@ -59,7 +53,6 @@ class ReleaseController(
           )
         }
       }
-      ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
   fun fetchGitHubReleases(): List<GithubReleaseDto> =
     try {

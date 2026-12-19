@@ -57,7 +57,7 @@ class ShelfViewImageDirectoryPageController(
     @RequestParam(name = "zero_based", defaultValue = "false") zeroBasedIndex: Boolean,
   ): ResponseEntity<ByteArray> {
     val bookDto = bookDtoRepository.findByIdOrNull(bookId, principal.user.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookDto)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookDto)
 
     val media = mediaRepository.findByIdOrNull(bookDto.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     ensureReadyImageDirectory(media)

@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
+import org.tales.application.query.UnpagedSorted
 import org.tales.domain.model.Author
 import org.tales.domain.model.BookSearch
 import org.tales.domain.model.Dimension
@@ -23,11 +24,13 @@ import org.tales.domain.model.MarkSelectedPreference
 import org.tales.domain.model.Media
 import org.tales.domain.model.MediaProfile
 import org.tales.domain.model.MediaType
+import org.tales.domain.model.NotableEntity
 import org.tales.domain.model.ReadList
 import org.tales.domain.model.ReadProgress
 import org.tales.domain.model.ReadStatus
 import org.tales.domain.model.SearchCondition
 import org.tales.domain.model.SearchCondition.AuthorMatch
+import org.tales.domain.model.SearchCondition.NotableEntityMatch
 import org.tales.domain.model.SearchContext
 import org.tales.domain.model.SearchOperator
 import org.tales.domain.model.TalesUser
@@ -46,7 +49,6 @@ import org.tales.domain.service.BookLifecycle
 import org.tales.domain.service.LibraryLifecycle
 import org.tales.domain.service.SeriesLifecycle
 import org.tales.domain.service.TalesUserLifecycle
-import org.tales.infrastructure.jooq.UnpagedSorted
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -534,7 +536,7 @@ class BookSearchTest(
     }
 
     run {
-      val search = BookSearch(SearchCondition.Tag(SearchOperator.Is("FICTION")))
+      val search = BookSearch(SearchCondition.Tag(SearchOperator.Is("FICTîON")))
       val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
       val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
 
@@ -870,7 +872,7 @@ class BookSearchTest(
     run {
       val search =
         BookSearch(
-          SearchCondition.Author(SearchOperator.Is(AuthorMatch("john"))),
+          SearchCondition.Author(SearchOperator.Is(AuthorMatch("jÒhn"))),
         )
       val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
       val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
@@ -883,7 +885,7 @@ class BookSearchTest(
     run {
       val search =
         BookSearch(
-          SearchCondition.Author(SearchOperator.Is(AuthorMatch("john", "writer"))),
+          SearchCondition.Author(SearchOperator.Is(AuthorMatch("john", "WRÎTER"))),
         )
       val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
       val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
@@ -944,7 +946,7 @@ class BookSearchTest(
       assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("2", "4")
     }
 
-    // empty AuthorMatch does not apply any condition
+    // empty AuthorMatch searches for any author
     run {
       val search =
         BookSearch(
@@ -953,8 +955,124 @@ class BookSearchTest(
       val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
       val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
 
-      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1", "2", "3", "4")
-      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1", "2", "3", "4")
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1", "2", "3")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1", "2", "3")
+    }
+  }
+
+  @Test
+  fun `given some books when searching by notable entity then results are accurate`() {
+    makeBook("1", libraryId = library1.id, seriesId = series1.id).let { book ->
+      seriesLifecycle.addBooks(series1, listOf(book))
+      bookMetadataRepository.findById(book.id).let {
+        bookMetadataRepository.update(it.copy(notableEntities = listOf(NotableEntity("writer", "john"), NotableEntity("cover", "jim"))))
+      }
+    }
+    makeBook("2", libraryId = library2.id, seriesId = series2.id).let { book ->
+      seriesLifecycle.addBooks(series2, listOf(book))
+      bookMetadataRepository.findById(book.id).let {
+        bookMetadataRepository.update(it.copy(notableEntities = listOf(NotableEntity("artist", "john"), NotableEntity("artist", "amanda"))))
+      }
+    }
+    makeBook("3", libraryId = library2.id, seriesId = series2.id).let { book ->
+      seriesLifecycle.addBooks(series2, listOf(book))
+      bookMetadataRepository.findById(book.id).let {
+        bookMetadataRepository.update(it.copy(notableEntities = listOf(NotableEntity("writer", "jack"))))
+      }
+    }
+    makeBook("4", libraryId = library2.id, seriesId = series2.id).let { book ->
+      seriesLifecycle.addBooks(series2, listOf(book))
+    }
+
+    // books with an notable entity named 'john'
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.Is(NotableEntityMatch("jÒhn"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1", "2")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1", "2")
+    }
+
+    // books with an notable entity named 'john' with the 'writer' kind
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.Is(NotableEntityMatch("john", "WRÎTER"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1")
+    }
+
+    // books with any notable entity with the 'writer' kind
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.Is(NotableEntityMatch(kind = "writer"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1", "3")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1", "3")
+    }
+
+    // books without any notable entity named 'john' with a 'writer' kind
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.IsNot(NotableEntityMatch("john", "writer"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("2", "3", "4")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("2", "3", "4")
+    }
+
+    // books without any notable entity named 'john'
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.IsNot(NotableEntityMatch("jOhn"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("3", "4")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("3", "4")
+    }
+
+    // books without any notable entity with the 'writer' kind
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.IsNot(NotableEntityMatch(kind = "writer"))),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("2", "4")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("2", "4")
+    }
+
+    // empty NotableEntityMatch searches for any notable entity
+    run {
+      val search =
+        BookSearch(
+          SearchCondition.NotableEntity(SearchOperator.Is(NotableEntityMatch())),
+        )
+      val found = bookDao.findAll(search.condition, SearchContext(user1), Pageable.unpaged()).content
+      val foundDto = bookDtoDao.findAll(search, SearchContext(user1), Pageable.unpaged()).content
+
+      assertThat(found.map { it.name }).containsExactlyInAnyOrder("1", "2", "3")
+      assertThat(foundDto.map { it.name }).containsExactlyInAnyOrder("1", "2", "3")
     }
   }
 

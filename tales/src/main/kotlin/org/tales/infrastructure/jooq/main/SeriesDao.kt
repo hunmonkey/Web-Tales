@@ -5,12 +5,12 @@ import org.jooq.impl.DSL
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Page
-import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort.unsorted
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import org.tales.application.query.buildPage
+import org.tales.application.query.isEmpty
 import org.tales.domain.model.SearchCondition
 import org.tales.domain.model.SearchContext
 import org.tales.domain.model.Series
@@ -18,7 +18,7 @@ import org.tales.domain.persistence.SeriesRepository
 import org.tales.infrastructure.jooq.RequiredJoin
 import org.tales.infrastructure.jooq.SeriesSearchHelper
 import org.tales.infrastructure.jooq.SplitDslDaoBase
-import org.tales.infrastructure.jooq.TempTable.Companion.withTempTable
+import org.tales.infrastructure.jooq.TempTable.Companion.useTempTable
 import org.tales.infrastructure.jooq.csAlias
 import org.tales.jooq.main.Tables
 import org.tales.jooq.main.tables.records.SeriesRecord
@@ -63,9 +63,9 @@ class SeriesDao(
   override fun findAllNotDeletedByLibraryIdAndUrlNotIn(
     libraryId: String,
     urls: Collection<URL>,
-  ): List<Series> {
-    dslRO.withTempTable(batchSize, urls.map { it.toString() }).use { tempTable ->
-      return dslRO
+  ): List<Series> =
+    dslRO.useTempTable(batchSize, urls.map { it.toString() }) { dsl, tempTable ->
+      dsl
         .selectFrom(s)
         .where(s.LIBRARY_ID.eq(libraryId))
         .and(s.DELETED_DATE.isNull)
@@ -73,7 +73,6 @@ class SeriesDao(
         .fetchInto(s)
         .map { it.toDomain() }
     }
-  }
 
   override fun findNotDeletedByLibraryIdAndUrlOrNull(
     libraryId: String,
@@ -141,22 +140,18 @@ class SeriesDao(
           }
         }.where(conditions)
 
-    val count = dslRO.fetchCount(query)
+    val count = if (pageable.isUnpaged) null else dslRO.fetchCount(query)
 
     val items =
-      query
-        .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
-        .fetchInto(s)
-        .map { it.toDomain() }
-
-    return PageImpl(
-      items,
-      if (pageable.isPaged)
-        PageRequest.of(pageable.pageNumber, pageable.pageSize, unsorted())
+      if (pageable.isEmpty())
+        emptyList()
       else
-        PageRequest.of(0, maxOf(count, 20), unsorted()),
-      count.toLong(),
-    )
+        query
+          .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
+          .fetchInto(s)
+          .map { it.toDomain() }
+
+    return buildPage(items, pageable, count ?: items.size, unsorted())
   }
 
   override fun insert(series: Series) {
@@ -200,8 +195,8 @@ class SeriesDao(
 
   @Transactional
   override fun delete(seriesIds: Collection<String>) {
-    dslRW.withTempTable(batchSize, seriesIds).use {
-      dslRW.deleteFrom(s).where(s.ID.`in`(it.selectTempStrings())).execute()
+    dslRW.useTempTable(batchSize, seriesIds) { dsl, tempTable ->
+      dsl.deleteFrom(s).where(s.ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 

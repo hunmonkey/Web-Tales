@@ -120,7 +120,7 @@ class BookLifecycle(
     try {
       addThumbnailForBook(bookAnalyzer.generateThumbnail(BookWithMedia(book, mediaRepository.findById(book.id))), MarkSelectedPreference.IF_NONE_OR_GENERATED)
     } catch (ex: NoThumbnailFoundException) {
-      logger.error { "Error while creating thumbnail" }
+      logger.warn(ex) { "No thumbnail or poster found" }
     } catch (ex: Exception) {
       logger.error { "Error while creating thumbnail: bookId=${book.id}, errorType=${ex.javaClass.simpleName}" }
     }
@@ -492,11 +492,11 @@ class BookLifecycle(
             if (extension.isFixedLayout && matchingPositions.size == 1)
               matchingPositions.first()
             else
-              matchingPositions.firstOrNull { it.locations!!.progression == newProgression.locator.locations!!.progression }
+              matchingPositions.firstOrNull { it.locations!!.progression == newProgression.locator.locations.progression }
                 ?: run {
                   // no exact match
-                  val before = matchingPositions.filter { it.locations!!.progression!! < newProgression.locator.locations!!.progression!! }.maxByOrNull { it.locations!!.position!! }
-                  val after = matchingPositions.filter { it.locations!!.progression!! > newProgression.locator.locations!!.progression!! }.minByOrNull { it.locations!!.position!! }
+                  val before = matchingPositions.filter { it.locations!!.progression!! < newProgression.locator.locations.progression }.maxByOrNull { it.locations!!.position!! }
+                  val after = matchingPositions.filter { it.locations!!.progression!! > newProgression.locator.locations.progression }.minByOrNull { it.locations!!.position!! }
                   if (before == null || after == null || before.locations!!.position!! > after.locations!!.position!!)
                     throw IllegalArgumentException("Invalid progression")
                   before
@@ -516,7 +516,7 @@ class BookLifecycle(
               // use the type we have instead of the one provided
               type = matchedPosition.type,
               // don't trust the provided total progression, the one from the client can be wrong
-              locations = newProgression.locator.locations?.copy(totalProgression = totalProgression),
+              locations = newProgression.locator.locations.copy(totalProgression = totalProgression),
             ),
           )
         }

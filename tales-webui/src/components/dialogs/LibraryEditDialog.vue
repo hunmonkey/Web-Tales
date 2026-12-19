@@ -21,22 +21,18 @@
         <v-card-title class="hidden-xs-only">{{ dialogTitle }}</v-card-title>
 
         <v-card-text class="pa-0">
-          <v-tabs :vertical="$vuetify.breakpoint.smAndUp" v-model="tab">
+          <v-tabs :vertical="$vuetify.breakpoint.smAndUp" v-model="tab" :class="{'basic-only': !advanced}">
             <v-tab class="justify-start">
               <v-icon left class="hidden-xs-only">mdi-bookshelf</v-icon>
               {{ $t('dialog.edit_library.tab_general') }}
             </v-tab>
-            <v-tab class="justify-start">
+            <v-tab v-if="advanced" class="justify-start">
               <v-icon left class="hidden-xs-only">mdi-magnify-scan</v-icon>
               {{ $t('dialog.edit_library.label_scanner') }}
             </v-tab>
-            <v-tab class="justify-start">
+            <v-tab v-if="advanced" class="justify-start">
               <v-icon left class="hidden-xs-only">mdi-tune</v-icon>
               {{ $t('dialog.edit_library.tab_options') }}
-            </v-tab>
-            <v-tab class="justify-start">
-              <v-icon left class="hidden-xs-only">mdi-book-information-variant</v-icon>
-              {{ $t('dialog.edit_library.tab_metadata') }}
             </v-tab>
 
             <!--  Tab: General  -->
@@ -76,12 +72,22 @@
                       <v-btn @click="modalFileBrowser = true">{{ $t('dialog.edit_library.button_browse') }}</v-btn>
                     </v-col>
                   </v-row>
+
+                  <v-row>
+                    <v-col>
+                      <v-switch v-model="advanced"
+                                :label="$t('dialog.edit_library.label_advanced')"
+                                hide-details
+                                class="mt-0"
+                      />
+                    </v-col>
+                  </v-row>
                 </v-container>
               </v-card>
             </v-tab-item>
 
             <!--  Tab: Scanner  -->
-            <v-tab-item>
+            <v-tab-item v-if="advanced">
               <v-card flat :min-height="$vuetify.breakpoint.xs ? $vuetify.breakpoint.height * .8 : undefined">
                 <v-container fluid>
                   <v-row>
@@ -174,7 +180,7 @@
             </v-tab-item>
 
             <!--  Tab: Options  -->
-            <v-tab-item>
+            <v-tab-item v-if="advanced">
               <v-card flat :min-height="$vuetify.breakpoint.xs ? $vuetify.breakpoint.height * .8 : undefined">
                 <v-container fluid>
                   <v-row>
@@ -280,135 +286,6 @@
               </v-card>
             </v-tab-item>
 
-            <!--  Tab: Metadata  -->
-            <v-tab-item>
-              <v-card flat :min-height="$vuetify.breakpoint.xs ? $vuetify.breakpoint.height * .8 : undefined">
-                <v-container fluid>
-                  <v-row>
-                    <v-col>
-                      <v-checkbox
-                        v-model="importComicInfo"
-                        :indeterminate="importComicInfo === 1"
-                        hide-details
-                      >
-                        <template v-slot:label>
-                        <span class="text-subtitle-1 text--primary">{{
-                            $t('dialog.edit_library.label_import_comicinfo')
-                          }}</span>
-                        </template>
-                      </v-checkbox>
-                      <v-checkbox
-                        v-model="form.importComicInfoBook"
-                        :label="$t('dialog.edit_library.field_import_comicinfo_book')"
-                        hide-details
-                        class="mx-4"
-                      />
-                      <v-checkbox
-                        v-model="form.importComicInfoSeries"
-                        :label="$t('dialog.edit_library.field_import_comicinfo_series')"
-                        hide-details
-                        class="mx-4"
-                      />
-                      <v-checkbox
-                        v-model="form.importComicInfoSeriesAppendVolume"
-                        :label="$t('dialog.edit_library.field_import_comicinfo_series_append_volume')"
-                        hide-details
-                        class="mx-4"
-                      />
-                      <v-checkbox
-                        v-model="form.importComicInfoCollection"
-                        :label="$t('dialog.edit_library.field_import_comicinfo_collections')"
-                        hide-details
-                        class="mx-4"
-                      />
-                      <v-checkbox
-                        v-model="form.importComicInfoReadList"
-                        :label="$t('dialog.edit_library.field_import_comicinfo_readlists')"
-                        hide-details
-                        class="mx-4"
-                      />
-                    </v-col>
-                  </v-row>
-                  <v-row>
-                    <v-col>
-                      <v-checkbox
-                        v-model="importEpub"
-                        :indeterminate="importEpub === 1"
-                        hide-details
-                      >
-                        <template v-slot:label>
-                        <span class="text-subtitle-1 text--primary">{{
-                            $t('dialog.edit_library.label_import_epub')
-                          }}</span>
-                        </template>
-                      </v-checkbox>
-                      <v-checkbox
-                        v-model="form.importEpubBook"
-                        :label="$t('dialog.edit_library.field_import_epub_book')"
-                        hide-details
-                        class="mx-4"
-                      />
-                      <v-checkbox
-                        v-model="form.importEpubSeries"
-                        :label="$t('dialog.edit_library.field_import_epub_series')"
-                        hide-details
-                        class="mx-4"
-                      />
-                    </v-col>
-                  </v-row>
-                  <v-row>
-                    <v-col>
-                      <span class="text-subtitle-1 text--primary">{{
-                          $t('dialog.edit_library.label_import_mylar')
-                        }}</span>
-                      <v-checkbox
-                        v-model="form.importMylarSeries"
-                        :label="$t('dialog.edit_library.field_import_mylar_series')"
-                        hide-details
-                        class="mx-4"
-                      />
-                    </v-col>
-                  </v-row>
-                  <v-row>
-                    <v-col>
-                      <span class="text-subtitle-1 text--primary">{{
-                          $t('dialog.edit_library.label_import_local')
-                        }}</span>
-                      <v-checkbox
-                        v-model="form.importLocalArtwork"
-                        :label="$t('dialog.edit_library.field_import_local_artwork')"
-                        hide-details
-                        class="mx-4"
-                      />
-                    </v-col>
-                  </v-row>
-                  <v-row>
-                    <v-col>
-                      <span class="text-subtitle-1 text--primary">{{
-                          $t('dialog.edit_library.label_import_barcode_isbn')
-                        }}</span>
-                      <v-checkbox
-                        v-model="form.importBarcodeIsbn"
-                        :label="$t('dialog.edit_library.field_import_barcode_isbn')"
-                        hide-details
-                        class="mx-4"
-                      >
-                        <template v-slot:append>
-                          <v-tooltip bottom>
-                            <template v-slot:activator="{ on }">
-                              <v-icon v-on="on" color="warning">mdi-alert-circle-outline</v-icon>
-                            </template>
-                            {{ $t('dialog.edit_library.tooltip_use_resources') }}
-                          </v-tooltip>
-                        </template>
-                      </v-checkbox>
-                    </v-col>
-                  </v-row>
-
-                </v-container>
-              </v-card>
-            </v-tab-item>
-
           </v-tabs>
         </v-card-text>
 
@@ -438,6 +315,7 @@ export default Vue.extend({
       modal: false,
       modalFileBrowser: false,
       tab: 0,
+      advanced: false,
       form: {
         name: '',
         path: '',
@@ -506,37 +384,6 @@ export default Vue.extend({
       }]
     },
 
-    importComicInfo: {
-      get: function (): number {
-        const val = [this.form.importComicInfoBook, this.form.importComicInfoCollection, this.form.importComicInfoReadList, this.form.importComicInfoSeries, this.form.importComicInfoSeriesAppendVolume]
-        const count = val.filter(Boolean).length
-        if (count === val.length) return 2
-        if (count === 0) return 0
-        return 1
-      },
-      set: function (value: boolean): void {
-        this.form.importComicInfoBook = value
-        this.form.importComicInfoCollection = value
-        this.form.importComicInfoReadList = value
-        this.form.importComicInfoSeries = value
-        this.form.importComicInfoSeriesAppendVolume = value
-      },
-    },
-
-    importEpub: {
-      get: function (): number {
-        const val = [this.form.importEpubBook, this.form.importEpubSeries]
-        const count = val.filter(Boolean).length
-        if (count === val.length) return 2
-        if (count === 0) return 0
-        return 1
-      },
-      set: function (value: boolean): void {
-        this.form.importEpubBook = value
-        this.form.importEpubSeries = value
-      },
-    },
-
     fileManagement: {
       get: function (): number {
         const val = [this.form.repairExtensions, this.form.convertToCbz]
@@ -593,6 +440,9 @@ export default Vue.extend({
       this.addLibrary()
     },
     dialogReset(library?: LibraryDto) {
+      // A new library needs a name and a folder; the rest keeps its default
+      // until asked for. An existing one opens with everything at hand.
+      this.advanced = !!library
       this.form.name = library ? library.name : ''
       this.form.path = library ? library.root : ''
       this.form.importComicInfoBook = library ? library.importComicInfoBook : true
@@ -686,5 +536,7 @@ export default Vue.extend({
 </script>
 
 <style scoped>
-
+.basic-only >>> .v-tabs-bar {
+  display: none;
+}
 </style>

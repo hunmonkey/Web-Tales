@@ -6,47 +6,43 @@ import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
 import org.springframework.web.ErrorResponse
 import org.springframework.web.bind.MethodArgumentNotValidException
-import org.springframework.web.bind.annotation.ControllerAdvice
 import org.springframework.web.bind.annotation.ExceptionHandler
-import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.server.ResponseStatusException
 import org.tales.shelfview.infrastructure.archive.ArchiveLimitExceededException
 import java.util.Locale
 
 private val logger = KotlinLogging.logger {}
 
-@ControllerAdvice
+@RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
 class ErrorHandlingControllerAdvice {
   @ExceptionHandler(ArchiveLimitExceededException::class)
   @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
-  @ResponseBody
   fun onArchiveLimitExceededException(
     e: ArchiveLimitExceededException,
   ): ErrorCodeResponse = ErrorCodeResponse(code = e.reason)
 
   @ExceptionHandler(ResponseStatusException::class)
-  @ResponseBody
   fun onResponseStatusException(e: ResponseStatusException): ResponseEntity<ErrorCodeResponse> = errorResponse(e.statusCode.value(), e.headers)
 
   @ExceptionHandler(AccessDeniedException::class)
-  @ResponseBody
   fun onAccessDeniedException(): ResponseEntity<ErrorCodeResponse> = errorResponse(HttpStatus.FORBIDDEN.value())
 
   @ExceptionHandler(AuthenticationException::class)
-  @ResponseBody
   fun onAuthenticationException(): ResponseEntity<ErrorCodeResponse> = errorResponse(HttpStatus.UNAUTHORIZED.value())
 
   @ExceptionHandler(ConstraintViolationException::class)
   @ResponseStatus(HttpStatus.BAD_REQUEST)
-  @ResponseBody
   fun onConstraintValidationException(
     e: ConstraintViolationException,
   ): ValidationErrorResponse =
@@ -61,7 +57,6 @@ class ErrorHandlingControllerAdvice {
 
   @ExceptionHandler(MethodArgumentNotValidException::class)
   @ResponseStatus(HttpStatus.BAD_REQUEST)
-  @ResponseBody
   fun onMethodArgumentNotValidException(
     e: MethodArgumentNotValidException,
   ): ValidationErrorResponse =
@@ -70,11 +65,9 @@ class ErrorHandlingControllerAdvice {
     )
 
   @ExceptionHandler(HttpMessageNotReadableException::class)
-  @ResponseBody
   fun onHttpMessageNotReadableException(): ResponseEntity<ErrorCodeResponse> = errorResponse(HttpStatus.BAD_REQUEST.value())
 
   @ExceptionHandler(Exception::class)
-  @ResponseBody
   fun onUnexpectedException(e: Exception): ResponseEntity<ErrorCodeResponse> {
     val frameworkError = e as? ErrorResponse
     val status = frameworkError?.statusCode?.value() ?: HttpStatus.INTERNAL_SERVER_ERROR.value()
@@ -83,6 +76,9 @@ class ErrorHandlingControllerAdvice {
     }
     return errorResponse(status, frameworkError?.headers ?: HttpHeaders.EMPTY)
   }
+
+  @ExceptionHandler(MaxUploadSizeExceededException::class)
+  fun handleMaxUploadSizeExceededException(e: MaxUploadSizeExceededException): ProblemDetail = e.body
 }
 
 data class ErrorCodeResponse(

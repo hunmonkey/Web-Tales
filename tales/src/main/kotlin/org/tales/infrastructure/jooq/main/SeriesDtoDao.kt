@@ -18,18 +18,19 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Component
+import org.tales.application.query.isEmpty
 import org.tales.domain.model.SearchContext
 import org.tales.domain.model.SearchField
 import org.tales.domain.model.SeriesSearch
-import org.tales.infrastructure.datasource.SqliteUdfDataSource
 import org.tales.infrastructure.jooq.RequiredJoin
 import org.tales.infrastructure.jooq.SeriesSearchHelper
 import org.tales.infrastructure.jooq.SplitDslDaoBase
-import org.tales.infrastructure.jooq.TempTable.Companion.withTempTable
+import org.tales.infrastructure.jooq.TempTable.Companion.useTempTable
 import org.tales.infrastructure.jooq.csAlias
 import org.tales.infrastructure.jooq.inOrNoCondition
 import org.tales.infrastructure.jooq.sortByValues
 import org.tales.infrastructure.jooq.toSortField
+import org.tales.infrastructure.jooq.unicode3
 import org.tales.infrastructure.search.LuceneEntity
 import org.tales.infrastructure.search.LuceneHelper
 import org.tales.infrastructure.web.toFilePath
@@ -38,6 +39,7 @@ import org.tales.interfaces.api.rest.dto.AlternateTitleDto
 import org.tales.interfaces.api.rest.dto.AuthorDto
 import org.tales.interfaces.api.rest.dto.BookMetadataAggregationDto
 import org.tales.interfaces.api.rest.dto.GroupCountDto
+import org.tales.interfaces.api.rest.dto.NotableEntityDto
 import org.tales.interfaces.api.rest.dto.SeriesDto
 import org.tales.interfaces.api.rest.dto.SeriesMetadataDto
 import org.tales.interfaces.api.rest.dto.WebLinkDto
@@ -71,6 +73,7 @@ class SeriesDtoDao(
   private val bma = Tables.BOOK_METADATA_AGGREGATION
   private val bmaa = Tables.BOOK_METADATA_AGGREGATION_AUTHOR
   private val bmat = Tables.BOOK_METADATA_AGGREGATION_TAG
+  private val bmane = Tables.BOOK_METADATA_AGGREGATION_NOTABLE_ENTITIES
 
   private val groupFields =
     arrayOf(
@@ -82,7 +85,7 @@ class SeriesDtoDao(
 
   private val sorts =
     mapOf(
-      "metadata.titleSort" to d.TITLE_SORT.collate(SqliteUdfDataSource.COLLATION_UNICODE_3),
+      "metadata.titleSort" to d.TITLE_SORT.unicode3(),
       "createdDate" to s.CREATED_DATE,
       "created" to s.CREATED_DATE,
       "lastModifiedDate" to s.LAST_MODIFIED_DATE,
@@ -90,7 +93,7 @@ class SeriesDtoDao(
       "booksMetadata.releaseDate" to bma.RELEASE_DATE,
       "readDate" to rs.MOST_RECENT_READ_DATE,
       "collection.number" to cs.NUMBER,
-      "name" to s.NAME.collate(SqliteUdfDataSource.COLLATION_UNICODE_3),
+      "name" to s.NAME.unicode3(),
       "booksCount" to s.BOOK_COUNT,
       "random" to DSL.rand(),
     )
@@ -230,38 +233,6 @@ class SeriesDtoDao(
     val seriesIds = luceneHelper.searchEntitiesIds(searchTerm, LuceneEntity.Series)
     val searchCondition = s.ID.inOrNoCondition(seriesIds)
 
-    val count =
-      dslRO
-        .select(countDistinct(s.ID))
-        .from(s)
-        .leftJoin(d)
-        .on(s.ID.eq(d.SERIES_ID))
-        .leftJoin(bma)
-        .on(s.ID.eq(bma.SERIES_ID))
-        .leftJoin(rs)
-        .on(s.ID.eq(rs.SERIES_ID))
-        .and(readProgressConditionSeries(userId))
-        .apply {
-          joins.forEach { join ->
-            when (join) {
-              is RequiredJoin.Collection -> {
-                val csAlias = csAlias(join.collectionId)
-                leftJoin(csAlias).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
-              }
-              // always joined
-              is RequiredJoin.ReadProgress -> Unit
-              RequiredJoin.SeriesMetadata -> Unit
-              // Book joins - not needed
-              RequiredJoin.BookMetadata -> Unit
-              RequiredJoin.BookMetadataAggregation -> Unit
-              RequiredJoin.Media -> Unit
-              is RequiredJoin.ReadList -> Unit
-            }
-          }
-        }.where(conditions)
-        .and(searchCondition)
-        .fetchOne(countDistinct(s.ID)) ?: 0
-
     val orderBy =
       pageable.sort.mapNotNull {
         if (it.property == "relevance" && !seriesIds.isNullOrEmpty()) {
@@ -278,13 +249,51 @@ class SeriesDtoDao(
       }
 
     val dtos =
-      dslRO
-        .selectBase(userId, joins)
-        .where(conditions)
-        .and(searchCondition)
-        .orderBy(orderBy)
-        .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
-        .fetchAndMap(dslRO)
+      if (pageable.isEmpty())
+        emptyList()
+      else
+        dslRO
+          .selectBase(userId, joins)
+          .where(conditions)
+          .and(searchCondition)
+          .orderBy(orderBy)
+          .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
+          .fetchAndMap(dslRO)
+
+    val count =
+      if (pageable.isUnpaged)
+        dtos.size
+      else
+        dslRO
+          .select(countDistinct(s.ID))
+          .from(s)
+          .leftJoin(d)
+          .on(s.ID.eq(d.SERIES_ID))
+          .leftJoin(bma)
+          .on(s.ID.eq(bma.SERIES_ID))
+          .leftJoin(rs)
+          .on(s.ID.eq(rs.SERIES_ID))
+          .and(readProgressConditionSeries(userId))
+          .apply {
+            joins.forEach { join ->
+              when (join) {
+                is RequiredJoin.Collection -> {
+                  val csAlias = csAlias(join.collectionId)
+                  leftJoin(csAlias).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
+                }
+                // always joined
+                is RequiredJoin.ReadProgress -> Unit
+                RequiredJoin.SeriesMetadata -> Unit
+                // Book joins - not needed
+                RequiredJoin.BookMetadata -> Unit
+                RequiredJoin.BookMetadataAggregation -> Unit
+                RequiredJoin.Media -> Unit
+                is RequiredJoin.ReadList -> Unit
+              }
+            }
+          }.where(conditions)
+          .and(searchCondition)
+          .fetchOne(countDistinct(s.ID)) ?: 0
 
     val pageSort = if (orderBy.isNotEmpty()) pageable.sort else Sort.unsorted()
     return PageImpl(
@@ -309,9 +318,10 @@ class SeriesDtoDao(
     lateinit var links: Map<String, List<WebLinkDto>>
     lateinit var alternateTitles: Map<String, List<AlternateTitleDto>>
     lateinit var aggregatedAuthors: Map<String, List<AuthorDto>>
+    lateinit var aggregatedNotableEntities: Map<String, List<NotableEntityDto>>
     lateinit var aggregatedTags: Map<String, List<String>>
 
-    dsl.withTempTable(batchSize, seriesIds).use { tempTable ->
+    dsl.useTempTable(batchSize, seriesIds) { dsl, tempTable ->
       genres =
         dsl
           .selectFrom(g)
@@ -349,6 +359,13 @@ class SeriesDtoDao(
           .filter { it.name != null }
           .groupBy({ it.seriesId }, { AuthorDto(it.name, it.role) })
 
+      aggregatedNotableEntities =
+        dsl
+          .selectFrom(bmane)
+          .where(bmane.SERIES_ID.`in`(tempTable.selectTempStrings()))
+          .filter { it.name != null }
+          .groupBy({ it.seriesId }, { NotableEntityDto(it.kind, it.name) })
+
       aggregatedTags =
         dsl
           .selectFrom(bmat)
@@ -372,7 +389,7 @@ class SeriesDtoDao(
           booksUnreadCount,
           booksInProgressCount,
           dr.toDto(genres[sr.id].orEmpty().toSet(), tags[sr.id].orEmpty().toSet(), sharingLabels[sr.id].orEmpty().toSet(), links[sr.id].orEmpty(), alternateTitles[sr.id].orEmpty()),
-          bmar.toDto(aggregatedAuthors[sr.id].orEmpty(), aggregatedTags[sr.id].orEmpty().toSet()),
+          bmar.toDto(aggregatedAuthors[sr.id].orEmpty(), aggregatedNotableEntities[sr.id].orEmpty(), aggregatedTags[sr.id].orEmpty().toSet()),
         )
       }
   }
@@ -449,9 +466,11 @@ class SeriesDtoDao(
 
   private fun BookMetadataAggregationRecord.toDto(
     authors: List<AuthorDto>,
+    notableEntities: List<NotableEntityDto>,
     tags: Set<String>,
   ) = BookMetadataAggregationDto(
     authors = authors,
+    notableEntities = notableEntities,
     tags = tags,
     releaseDate = releaseDate,
     summary = summary,

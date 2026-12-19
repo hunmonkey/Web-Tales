@@ -5,9 +5,11 @@ import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -16,40 +18,50 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.tales.infrastructure.configuration.TalesSettingsProvider
 import org.tales.infrastructure.openapi.OpenApiConfiguration
+import org.tales.infrastructure.security.TalesPrincipal
 import org.tales.infrastructure.web.WebServerEffectiveSettings
 import org.tales.interfaces.api.rest.dto.SettingMultiSource
 import org.tales.interfaces.api.rest.dto.SettingsDto
 import org.tales.interfaces.api.rest.dto.SettingsUpdateDto
+import org.tales.interfaces.api.rest.dto.public
 import org.tales.interfaces.api.rest.dto.toDomain
 import org.tales.interfaces.api.rest.dto.toDto
 import kotlin.time.Duration.Companion.days
 
 @RestController
 @RequestMapping(value = ["api/v1/settings"], produces = [MediaType.APPLICATION_JSON_VALUE])
-@PreAuthorize("hasRole('ADMIN')")
 @Tag(name = OpenApiConfiguration.TagNames.SERVER_SETTINGS)
 class SettingsController(
   private val talesSettingsProvider: TalesSettingsProvider,
   @param:Value($$"${server.port:#{null}}") private val configServerPort: Int?,
   @param:Value($$"${server.servlet.context-path:#{null}}") private val configServerContextPath: String?,
   private val serverSettings: WebServerEffectiveSettings,
+  private val multipartProperties: MultipartProperties,
 ) {
   @GetMapping
   @Operation(summary = "Retrieve server settings")
-  fun getServerSettings(): SettingsDto =
-    SettingsDto(
-      talesSettingsProvider.deleteEmptyCollections,
-      talesSettingsProvider.deleteEmptyReadLists,
-      talesSettingsProvider.rememberMeDuration.inWholeDays,
-      talesSettingsProvider.thumbnailSize.toDto(),
-      talesSettingsProvider.taskPoolSize,
-      SettingMultiSource(configServerPort, talesSettingsProvider.serverPort, serverSettings.effectiveServerPort),
-      SettingMultiSource(configServerContextPath, talesSettingsProvider.serverContextPath, serverSettings.effectiveServletContextPath),
-    )
+  fun getServerSettings(
+    @AuthenticationPrincipal principal: TalesPrincipal,
+  ): SettingsDto {
+    val settingsDto =
+      SettingsDto(
+        talesSettingsProvider.deleteEmptyCollections,
+        talesSettingsProvider.deleteEmptyReadLists,
+        talesSettingsProvider.rememberMeDuration.inWholeDays,
+        talesSettingsProvider.thumbnailSize.toDto(),
+        talesSettingsProvider.taskPoolSize,
+        SettingMultiSource(configServerPort, talesSettingsProvider.serverPort, serverSettings.effectiveServerPort),
+        SettingMultiSource(configServerContextPath, talesSettingsProvider.serverContextPath, serverSettings.effectiveServletContextPath),
+        maxUploadFileSizeBytes = multipartProperties.maxFileSize?.toBytes(),
+      )
+
+    return if (principal.user.isAdmin) settingsDto else settingsDto.public()
+  }
 
   @PatchMapping
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @Operation(summary = "Update server settings", description = "You can omit fields you don't want to update")
+  @PreAuthorize("hasRole('ADMIN')")
   fun updateServerSettings(
     @Valid @RequestBody
     @Parameter(description = "Fields to update. You can omit fields you don't want to update.")

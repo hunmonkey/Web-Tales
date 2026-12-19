@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import org.tales.application.query.UnpagedSorted
 import org.tales.domain.model.AgeRestriction
 import org.tales.domain.model.ContentRestrictions
 import org.tales.domain.model.DuplicateNameException
@@ -34,7 +35,6 @@ import org.tales.domain.persistence.AuthenticationActivityRepository
 import org.tales.domain.persistence.LibraryRepository
 import org.tales.domain.persistence.TalesUserRepository
 import org.tales.domain.service.TalesUserLifecycle
-import org.tales.infrastructure.jooq.UnpagedSorted
 import org.tales.infrastructure.openapi.OpenApiConfiguration.TagNames
 import org.tales.infrastructure.security.TalesPrincipal
 import org.tales.interfaces.api.rest.dto.AllowExcludeDto

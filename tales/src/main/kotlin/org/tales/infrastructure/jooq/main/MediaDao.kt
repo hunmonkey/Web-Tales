@@ -16,7 +16,7 @@ import org.tales.domain.model.MediaFile
 import org.tales.domain.model.ProxyExtension
 import org.tales.domain.persistence.MediaRepository
 import org.tales.infrastructure.jooq.SplitDslDaoBase
-import org.tales.infrastructure.jooq.TempTable.Companion.withTempTable
+import org.tales.infrastructure.jooq.TempTable.Companion.useTempTable
 import org.tales.infrastructure.jooq.deserializeMediaExtension
 import org.tales.infrastructure.jooq.serializeJsonGz
 import org.tales.jooq.main.Tables
@@ -302,10 +302,10 @@ class MediaDao(
 
   @Transactional
   override fun delete(bookIds: Collection<String>) {
-    dslRW.withTempTable(batchSize, bookIds).use {
-      dslRW.deleteFrom(p).where(p.BOOK_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(f).where(f.BOOK_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(m).where(m.BOOK_ID.`in`(it.selectTempStrings())).execute()
+    dslRW.useTempTable(batchSize, bookIds) { dsl, tempTable ->
+      dsl.deleteFrom(p).where(p.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(f).where(f.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(m).where(m.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 

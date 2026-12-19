@@ -3,8 +3,10 @@ package org.tales.infrastructure.mediacontainer.epub
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.apache.commons.compress.archivers.ArchiveEntry
 import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import org.tales.domain.model.Book
 import org.tales.domain.model.BookPage
 import org.tales.domain.model.EntryNotFoundException
 import org.tales.domain.model.EpubTocEntry
@@ -158,7 +160,7 @@ class EpubExtractor(
             // image in spine
             listOf(Path(pagePath).normalize().invariantSeparatorsPathString)
           } else {
-            val doc = epub.zip.getEntryInputStream(pagePath)?.use { Jsoup.parse(it, null, "") } ?: return@map emptyList()
+            val doc = epub.zip.getEntryInputStream(pagePath)?.use { Jsoup.parse(it, null, "", Parser.xmlParser()) } ?: return@map emptyList()
 
             // if a page has text over the threshold then the book is not divina compatible
             if (doc.body().text().length > letterCountThreshold) return emptyList()

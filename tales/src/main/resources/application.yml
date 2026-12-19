@@ -24,8 +24,19 @@ tales:
   config-dir: \${user.home}/.tales
   tasks-db:
     file: \${tales.config-dir}/tasks.sqlite
+  sessions-db:
+    file: \${tales.config-dir}/sessions.sqlite
+    pragmas:
+      synchronous: NORMAL
+  jdbc-session-enabled: true
 
 spring:
+  session:
+    jdbc:
+      # top of every hour
+      cleanup-cron: "0 0 * * * *"
+      initialize-schema: never
+    timeout: 7d
   flyway:
     enabled: true
     locations: classpath:db/migration/{vendor}
@@ -59,7 +70,11 @@ spring:
       max-in-memory-size: 10MB
 
 server:
-  servlet.session.timeout: 7d
+  servlet:
+    session:
+      cookie:
+        name: TALES-SESSION
+        max-age: \${spring.session.timeout}
   forward-headers-strategy: framework
   shutdown: graceful
   error:
@@ -82,6 +97,12 @@ server:
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml,image/svg+xml
+  tomcat:
+    relaxed-query-chars:
+      - '{'
+      - '}'
+      - '['
+      - ']'
 
 management:
   endpoints.web.exposure.include: "*"

@@ -10,7 +10,7 @@ import org.tales.domain.model.Sidecar
 import org.tales.domain.model.SidecarStored
 import org.tales.domain.persistence.SidecarRepository
 import org.tales.infrastructure.jooq.SplitDslDaoBase
-import org.tales.infrastructure.jooq.TempTable.Companion.withTempTable
+import org.tales.infrastructure.jooq.TempTable.Companion.useTempTable
 import org.tales.jooq.main.Tables
 import org.tales.jooq.main.tables.records.SidecarRecord
 import java.net.URL
@@ -49,11 +49,11 @@ class SidecarDao(
     libraryId: String,
     urls: Collection<URL>,
   ) {
-    dslRW.withTempTable(batchSize, urls.map { it.toString() }).use {
-      dslRW
+    dslRW.useTempTable(batchSize, urls.map { it.toString() }) { dsl, tempTable ->
+      dsl
         .deleteFrom(sc)
         .where(sc.LIBRARY_ID.eq(libraryId))
-        .and(sc.URL.`in`(it.selectTempStrings()))
+        .and(sc.URL.`in`(tempTable.selectTempStrings()))
         .execute()
     }
   }

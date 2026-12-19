@@ -26,12 +26,12 @@ class AnnouncementControllerTest(
     JsonFeedDto(
       "https://jsonfeed.org/version/1",
       "Announcements",
-      "https://tales.org/blog",
+      "https://example.org/blog",
       "Latest Tales announcements",
       listOf(
         JsonFeedDto.ItemDto(
-          "https://tales.org/blog/prepare-v1",
-          "https://tales.org/blog/prepare-v1",
+          "https://example.org/blog/prepare-v1",
+          "https://example.org/blog/prepare-v1",
           "Prepare for v1.0.0",
           "The future v1.0.0 will bring some breaking changes, this guide will help you to prepare for the next major version.",
           """
@@ -43,7 +43,7 @@ class AnnouncementControllerTest(
             LocalDate.of(2023, 3, 21).atStartOfDay(),
             ZoneOffset.UTC,
           ),
-          JsonFeedDto.AuthorDto("gotson", "https://github.com/gotson"),
+          JsonFeedDto.ItemAuthorDto("Tales", "https://example.org/author"),
           setOf(
             "breaking change",
             "upgrade",

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.get
 import org.tales.domain.model.TalesUser
 import org.tales.domain.persistence.TalesUserRepository
 import org.tales.domain.service.TalesUserLifecycle
+import kotlin.time.Duration.Companion.days
 
 @SpringBootTest
 @AutoConfigureMockMvc(printOnlyOnFailure = false)
@@ -23,11 +24,12 @@ class SessionTest(
   @Autowired private val userLifecycle: TalesUserLifecycle,
   @Autowired private val userRepository: TalesUserRepository,
   @Autowired private val sessionHeaderName: String,
-  @Autowired private val sessionCookieName: String,
 ) {
   private lateinit var user: TalesUser
 
+  private val sessionCookieName = "TALES-SESSION"
   private val rememberMeCookieName = "tales-remember-me"
+  private val defaultMaxAge = 7.days.inWholeSeconds.toInt()
 
   @BeforeAll
   fun setup() {
@@ -54,6 +56,7 @@ class SessionTest(
         cookie {
           exists(sessionCookieName)
           httpOnly(sessionCookieName, true)
+          maxAge(sessionCookieName, defaultMaxAge)
         }
       }
   }

@@ -11,6 +11,7 @@ import org.tales.domain.model.DomainEvent
 import org.tales.domain.model.HistoricalEvent
 import org.tales.domain.model.Media
 import org.tales.domain.model.PathContainedInPath
+import org.tales.domain.model.SearchContext
 import org.tales.domain.model.Series
 import org.tales.domain.model.Sidecar
 import org.tales.domain.model.ThumbnailBook
@@ -226,7 +227,7 @@ class BookImporter(
 
         // replace upgraded book by imported book in read lists
         readListRepository
-          .findAllContainingBookId(bookToUpgrade.id, filterOnLibraryIds = null)
+          .findAllContainingBookId(bookToUpgrade.id, SearchContext.empty())
           .forEach { rl ->
             readListRepository.update(
               rl.copy(

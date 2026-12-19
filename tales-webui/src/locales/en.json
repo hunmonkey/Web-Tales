@@ -795,6 +795,7 @@
       "field_series_cover": "Series cover",
       "file_browser_dialog_button_confirm": "Choose",
       "file_browser_dialog_title": "Library's root folder",
+      "label_advanced": "Advanced settings",
       "label_analysis": "Analysis",
       "label_file_management": "File management",
       "label_import_barcode_isbn": "Import ISBN within barcode",
@@ -865,8 +866,8 @@
     },
     "edit_user_restrictions": {
       "age_restriction": {
-        "allow_under": "Allow only under",
-        "exclude_over": "Exclude over",
+        "allow_under": "Allow up to (inclusive)",
+        "exclude_over": "Exclude from (inclusive)",
         "none": "No restriction"
       },
       "edit_restrictions_for": "Edit restrictions for {name}",

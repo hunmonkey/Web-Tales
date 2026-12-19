@@ -1,10 +1,10 @@
 package org.tales
 
-import org.tales.application.gui.showErrorDialog
-import org.tales.infrastructure.util.checkTempDirectory
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.PortInUseException
 import org.springframework.scheduling.annotation.EnableAsync
+import org.tales.application.gui.showErrorDialog
+import org.tales.infrastructure.util.checkTempDirectory
 
 @EnableAsync
 class DesktopApplication : Application()

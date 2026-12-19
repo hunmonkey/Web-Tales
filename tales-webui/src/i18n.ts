@@ -85,6 +85,10 @@ const i18n = new VueI18n({
  * Makes a locale's messages available, downloading its chunk on first use.
  * Resolves false for a locale with no file, so callers can keep the locale they
  * already have rather than switching to one that would render as fallback text.
+ *
+ * The first line is also what keeps GHSA-mp7h-j8pr-w35w away: vue-i18n 8 stores
+ * messages under whatever `locale` it is handed (`__proto__` included) and has
+ * no fixed release, so only a name that came from a real file may reach it.
  */
 export async function loadLocale(locale: string): Promise<boolean> {
   if (!KNOWN_LOCALES.includes(locale)) return false

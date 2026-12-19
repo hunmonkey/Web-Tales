@@ -6,3 +6,5 @@ tales:
     data-directory: \${tales.config-dir}/lucene/\${tales.workspace}
   tasks-db:
     file: \${tales.config-dir}/\${tales.workspace}-tasks.sqlite
+  sessions-db:
+    file: \${tales.config-dir}/\${tales.workspace}-sessions.sqlite

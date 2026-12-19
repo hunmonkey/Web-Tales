@@ -25,9 +25,9 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import org.tales.RB
 import org.jetbrains.compose.resources.decodeToSvgPainter
 import org.springframework.core.io.ClassPathResource
+import org.tales.RB
 
 @Preview
 fun showErrorDialog(

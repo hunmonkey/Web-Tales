@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Component
+import org.tales.application.query.isEmpty
 import org.tales.infrastructure.jooq.SplitDslDaoBase
 import org.tales.infrastructure.jooq.toOrderBy
 import org.tales.interfaces.api.persistence.HistoricalEventDtoRepository
@@ -32,26 +33,29 @@ class HistoricalEventDtoDao(
     )
 
   override fun findAll(pageable: Pageable): Page<HistoricalEventDto> {
-    val count = dslRO.fetchCount(e)
-
     val orderBy = pageable.sort.toOrderBy(sorts)
 
     val items =
-      dslRO
-        .selectFrom(e)
-        .orderBy(orderBy)
-        .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
-        .map { er ->
-          val epr = dslRO.selectFrom(ep).where(ep.ID.eq(er.id)).fetch()
-          HistoricalEventDto(
-            id = er.id,
-            type = er.type,
-            timestamp = er.timestamp,
-            bookId = er.bookId,
-            seriesId = er.seriesId,
-            properties = epr.filterNot { it.key == null }.associate { it.key to it.value },
-          )
-        }
+      if (pageable.isEmpty())
+        emptyList()
+      else
+        dslRO
+          .selectFrom(e)
+          .orderBy(orderBy)
+          .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
+          .map { er ->
+            val epr = dslRO.selectFrom(ep).where(ep.ID.eq(er.id)).fetch()
+            HistoricalEventDto(
+              id = er.id,
+              type = er.type,
+              timestamp = er.timestamp,
+              bookId = er.bookId,
+              seriesId = er.seriesId,
+              properties = epr.filterNot { it.key == null }.associate { it.key to it.value },
+            )
+          }
+
+    val count = if (pageable.isUnpaged) items.size else dslRO.fetchCount(e)
 
     val pageSort = if (orderBy.isNotEmpty()) pageable.sort else Sort.unsorted()
     return PageImpl(

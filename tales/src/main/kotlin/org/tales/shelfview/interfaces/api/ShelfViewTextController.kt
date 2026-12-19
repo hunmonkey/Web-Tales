@@ -40,7 +40,7 @@ class ShelfViewTextController(
     @RequestParam(required = false) encoding: String? = null,
   ): ShelfViewTextContentDto {
     val bookDto = bookDtoRepository.findByIdOrNull(bookId, principal.user.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-    contentRestrictionChecker.checkContentRestriction(principal.user, bookDto)
+    contentRestrictionChecker.checkContentRestrictionBook(principal.user, bookDto)
 
     val media = mediaRepository.findByIdOrNull(bookDto.id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     ensureReady(media)

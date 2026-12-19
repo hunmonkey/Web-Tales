@@ -13,8 +13,12 @@ import java.nio.file.Path
  * internal header index. Junrar swallows ordinary I/O failures raised by its
  * channel, so the manager also records the reason and translates it after the
  * constructor returns its bounded, partial archive.
+ *
+ * Header counting below recognises the RAR4 layout only. A RAR5 archive is
+ * still held to the metadata byte ceiling here, and to the entry ceiling by
+ * the caller's [ArchiveReadBudget] once its headers are listed.
  */
-internal fun <T> withMetadataLimitedRar4(
+internal fun <T> withMetadataLimitedRar(
   path: Path,
   properties: ShelfViewArchiveProperties,
   block: (Archive) -> T,

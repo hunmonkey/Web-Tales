@@ -170,7 +170,7 @@ class ShelfViewPreferenceController(
     principal: TalesPrincipal,
   ): SeriesDto =
     seriesDtoRepository.findByIdOrNull(seriesId, principal.user.id)?.also {
-      contentRestrictionChecker.checkContentRestriction(principal.user, it)
+      contentRestrictionChecker.checkContentRestrictionSeries(principal.user, it)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
   private fun findAuthorizedBook(
@@ -178,7 +178,7 @@ class ShelfViewPreferenceController(
     principal: TalesPrincipal,
   ): BookDto =
     bookDtoRepository.findByIdOrNull(bookId, principal.user.id)?.also {
-      contentRestrictionChecker.checkContentRestriction(principal.user, it)
+      contentRestrictionChecker.checkContentRestrictionBook(principal.user, it)
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
   private fun validateFormat(format: String?): String {

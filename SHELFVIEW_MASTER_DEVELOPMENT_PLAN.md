@@ -4,7 +4,7 @@
 - 문서 버전: 1.0
 - 기준일: 2026-06-18
 - 프로젝트 가칭: **ShelfView**
-- 기반 프로젝트: **Tales 1.24.4 안정 릴리스 포크**
+- 기반 프로젝트: **Tales 1.24.4 안정 릴리스 포크** (2026-12-19 업스트림 1.30.3 반영, SV-1341 · `docs/UPSTREAM_SYNC.md`)
 - 대상 운영 환경: **Unraid의 Docker 컨테이너**
 - 문서 목적: 사람과 AI 코딩 에이전트가 동일한 범위, 구조, 품질 기준으로 개발하도록 하는 단일 기준 문서
 
@@ -95,7 +95,7 @@ Tales는 MIT 라이선스이며 웹 UI, 사용자 관리, 라이브러리 스캔
 기준 태그는 문서 작성일 현재 안정 릴리스인 `1.24.4`로 고정한다. `master`의 최신 커밋에서 바로 개발을 시작하지 않는다.
 
 ```bash
-git clone https://github.com/gotson/tales.git shelfview
+git clone https://github.com/gotson/komga.git shelfview
 cd shelfview
 
 git remote rename origin upstream
@@ -1557,11 +1557,11 @@ Phase A가 운영에 반영되어 소유자가 "삭제된 기능이 실제로 �
 
 # 20. 공식 참고 자료
 
-- Tales 저장소: https://github.com/gotson/tales
-- Tales 개발 지침: https://github.com/gotson/tales/blob/master/DEVELOPING.md
-- Tales Docker 문서: https://tales.org/docs/installation/docker/
-- Tales 라이브러리 문서: https://tales.org/docs/guides/libraries/
-- Tales API 문서 안내: https://tales.org/docs/guides/api/
+- 업스트림(Komga) 저장소: https://github.com/gotson/komga
+- 업스트림 개발 지침: https://github.com/gotson/komga/blob/master/DEVELOPING.md
+- 업스트림 Docker 문서: https://komga.org/docs/installation/docker/
+- 업스트림 라이브러리 문서: https://komga.org/docs/guides/libraries/
+- 업스트림 API 문서: https://komga.org/docs/openapi/komga-api/
 - PDF.js: https://github.com/mozilla/pdf.js
 - zip.js: https://github.com/gildas-lormeau/zip.js
 - foliate-js: https://github.com/johnfactotum/foliate-js
