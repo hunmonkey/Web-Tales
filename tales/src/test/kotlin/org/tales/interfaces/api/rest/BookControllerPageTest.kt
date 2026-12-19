@@ -109,6 +109,8 @@ class BookControllerPageTest(
         status { if (success) isOk() else isBadRequest() }
         if (resultType != null)
           header { string(HttpHeaders.CONTENT_TYPE, resultType) }
+        if (success)
+          header { string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox") }
       }
   }
 

@@ -14,10 +14,7 @@
           <v-toolbar-title>{{ dialogTitle }}</v-toolbar-title>
           <v-spacer/>
           <v-toolbar-items>
-            <v-btn text color="primary" @click="nextTab" v-if="showNext">
-              {{ $t('dialog.edit_library.button_next') }}
-            </v-btn>
-            <v-btn text color="primary" @click="dialogConfirm" v-else>{{ confirmText }}</v-btn>
+            <v-btn text color="primary" @click="dialogConfirm">{{ confirmText }}</v-btn>
           </v-toolbar-items>
         </v-toolbar>
 
@@ -232,7 +229,10 @@
                       </v-checkbox>
                     </v-col>
                   </v-row>
-                  <v-row>
+                  <!-- Both options rewrite the original files, which Tales does
+                       not do. They are offered only where an older library
+                       already has one on, so it can be switched off. -->
+                  <v-row v-if="library && (library.repairExtensions || library.convertToCbz)">
                     <v-col>
                       <v-checkbox
                         v-model="fileManagement"
@@ -415,10 +415,7 @@
         <v-card-actions class="hidden-xs-only">
           <v-spacer/>
           <v-btn text @click="dialogClose">{{ $t('dialog.edit_library.button_cancel') }}</v-btn>
-          <v-btn color="primary" @click="nextTab" v-if="showNext">
-            {{ $t('dialog.edit_library.button_next') }}
-          </v-btn>
-          <v-btn color="primary" @click="dialogConfirm" v-else>{{ confirmText }}</v-btn>
+          <v-btn color="primary" @click="dialogConfirm">{{ confirmText }}</v-btn>
         </v-card-actions>
       </v-card>
     </form>
@@ -477,9 +474,6 @@ export default Vue.extend({
     },
     confirmText(): string {
       return this.library ? this.$t('dialog.edit_library.button_confirm_edit').toString() : this.$t('dialog.edit_library.button_confirm_add').toString()
-    },
-    showNext(): boolean {
-      return !this.library && this.tab !== 3
     },
     seriesCover(): any[] {
       return Object.keys(SeriesCoverDto).map(x => ({
@@ -580,10 +574,6 @@ export default Vue.extend({
     },
   },
   methods: {
-    nextTab() {
-      this.$v.$touch()
-      if (!this.$v.$invalid) this.tab += 1
-    },
     getErrors(fieldName: string) {
       const errors = []
 
@@ -619,7 +609,7 @@ export default Vue.extend({
       this.form.scanInterval = library ? library.scanInterval : ScanIntervalDto.EVERY_6H
       this.form.scanOnStartup = library ? library.scanOnStartup : false
       this.form.scanTypes = []
-      if (!library) this.form.scanTypes = ['cbx', 'pdf', 'epub']
+      if (!library) this.form.scanTypes = ['cbx', 'pdf', 'txt', 'imageDirectory', 'epub']
       if (library?.scanImageDirectory == true) this.form.scanTypes.splice(0, 0, 'imageDirectory')
       if (library?.scanEpub == true) this.form.scanTypes.splice(0, 0, 'epub')
       if (library?.scanTxt == true) this.form.scanTypes.splice(0, 0, 'txt')

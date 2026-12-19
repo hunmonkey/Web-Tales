@@ -494,7 +494,7 @@ class SeriesController(
   ): ByteArray {
     principal.user.checkContentRestriction(seriesId)
 
-    return seriesLifecycle.getThumbnailBytesByThumbnailId(thumbnailId)
+    return seriesLifecycle.getThumbnailBytesByThumbnailId(seriesId, thumbnailId)
       ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
   }
 

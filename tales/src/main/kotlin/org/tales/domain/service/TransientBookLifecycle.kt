@@ -20,6 +20,7 @@ import org.tales.domain.persistence.TransientBookRepository
 import org.tales.infrastructure.image.ImageType
 import org.tales.infrastructure.metadata.BookMetadataProvider
 import org.tales.infrastructure.metadata.SeriesMetadataFromBookProvider
+import org.tales.shelfview.domain.persistence.ShelfViewLibraryAccessRepository
 import java.nio.file.Paths
 
 @Service
@@ -28,6 +29,7 @@ class TransientBookLifecycle(
   private val bookAnalyzer: BookAnalyzer,
   private val fileSystemScanner: FileSystemScanner,
   private val libraryRepository: LibraryRepository,
+  private val libraryAccessRepository: ShelfViewLibraryAccessRepository,
   @Qualifier("pdfImageType")
   private val pdfImageType: ImageType,
   private val seriesRepository: SeriesRepository,
@@ -37,10 +39,14 @@ class TransientBookLifecycle(
   val bookMetadataProviders = bookMetadataProviders.filter { it.capabilities.contains(BookMetadataPatchCapability.NUMBER_SORT) }
 
   fun scanAndPersist(filePath: String): List<TransientBook> {
-    val folderToScan = Paths.get(filePath)
+    // normalized, so that a detour through ".." cannot hide where the folder really is
+    val folderToScan = Paths.get(filePath).toAbsolutePath().normalize()
 
+    val lockedLibraryIds = libraryAccessRepository.findLockedLibraryIds()
     libraryRepository.findAll().forEach { library ->
       if (folderToScan.startsWith(library.path)) throw PathContainedInPath("Cannot scan folder that is part of an existing library", "ERR_1017")
+      // A folder above a PIN-locked library would list and serve its files without the PIN (ADR-0022).
+      if (library.id in lockedLibraryIds && library.path.startsWith(folderToScan)) throw PathContainedInPath("Cannot scan folder that contains a locked library", "ERR_1017")
     }
 
     val books =

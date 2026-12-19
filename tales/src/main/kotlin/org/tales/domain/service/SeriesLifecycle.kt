@@ -247,8 +247,11 @@ class SeriesLifecycle(
       else -> null
     }
 
-  fun getThumbnailBytesByThumbnailId(thumbnailId: String): ByteArray? =
-    thumbnailsSeriesRepository.findByIdOrNull(thumbnailId)?.let {
+  fun getThumbnailBytesByThumbnailId(
+    seriesId: String,
+    thumbnailId: String,
+  ): ByteArray? =
+    thumbnailsSeriesRepository.findByIdOrNull(thumbnailId)?.takeIf { it.seriesId == seriesId }?.let {
       getBytesFromThumbnailSeries(it)
     }
 

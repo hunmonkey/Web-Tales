@@ -25,6 +25,7 @@ import org.tales.domain.persistence.SeriesRepository
 import org.tales.domain.service.LibraryLifecycle
 import org.tales.domain.service.SeriesLifecycle
 import org.tales.interfaces.api.rest.WithMockCustomUser
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -134,6 +135,38 @@ class ShelfViewTextControllerTest(
 
   @Test
   @WithMockCustomUser
+  fun `given cp949 txt book with syllables outside euc kr when getting text then decodes text`() {
+    // 똠 has no code in KS X 1001, so a strict EUC-KR decoder rejects the file.
+    val text = "\uB620\uBC29\uAC01\uD558"
+    val file = libraryRoot.resolve("cp949.txt")
+    Files.write(file, text.toByteArray(Charset.forName("x-windows-949")))
+    val book = createBookWithMedia(file)
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/text")
+      .andExpect {
+        status { isOk() }
+        jsonPath("$.encoding") { value("euc-kr") }
+        jsonPath("$.paragraphs[0]") { value(text) }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser
+  fun `given txt book when getting text with an encoding that cannot decode it then returns bad request`() {
+    val file = libraryRoot.resolve("not-utf8.txt")
+    Files.write(file, byteArrayOf(0xB0.toByte(), 0xA1.toByte()))
+    val book = createBookWithMedia(file)
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/text?encoding=utf-8")
+      .andExpect {
+        status { isBadRequest() }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser
   fun `given unsupported encoding when getting text then returns bad request`() {
     val file = libraryRoot.resolve("unsupported-encoding.txt")
     Files.writeString(file, "Text", StandardCharsets.UTF_8)
@@ -192,6 +225,20 @@ class ShelfViewTextControllerTest(
   @WithMockCustomUser(sharedAllLibraries = false, sharedLibraries = ["other"])
   fun `given user without library access when getting text then returns forbidden`() {
     val file = libraryRoot.resolve("restricted.txt")
+    Files.writeString(file, "Text", StandardCharsets.UTF_8)
+    val book = createBookWithMedia(file)
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/text")
+      .andExpect {
+        status { isForbidden() }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser(roles = [])
+  fun `given user without page streaming role when getting text then returns forbidden`() {
+    val file = libraryRoot.resolve("no-role.txt")
     Files.writeString(file, "Text", StandardCharsets.UTF_8)
     val book = createBookWithMedia(file)
 

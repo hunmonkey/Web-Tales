@@ -178,6 +178,7 @@ class CommonBookController(
                 .builder("inline")
                 .filename(imageFileName, StandardCharsets.UTF_8)
                 .build()
+            set("Content-Security-Policy", PAGE_CONTENT_SECURITY_POLICY)
           },
         ).contentType(getMediaTypeOrDefault(pageContent.mediaType))
         .setImageLastModified(media)
@@ -242,6 +243,7 @@ class CommonBookController(
                 .builder("inline")
                 .filename(pageFileName, StandardCharsets.UTF_8)
                 .build()
+            set("Content-Security-Policy", PAGE_CONTENT_SECURITY_POLICY)
           },
         ).contentType(getMediaTypeOrDefault(pageContent.mediaType))
         .setImageLastModified(media)

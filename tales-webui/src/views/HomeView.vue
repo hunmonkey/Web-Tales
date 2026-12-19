@@ -86,6 +86,7 @@
                  navigating. -->
           <v-list-item v-for="lock in lockedLibraries"
                        :key="lock.libraryId"
+                       role="button"
                        @click="openUnlockDialog(lock)"
                        data-testid="locked-library"
           >
@@ -130,7 +131,7 @@
                  `CLAUDE.md` requires admin actions to be recognisable controls,
                  not icons a user has to guess at. Reuses `dialogAddLibrary`,
                  so no new API. -->
-          <v-list-item v-if="isAdmin" @click="addLibrary">
+          <v-list-item v-if="isAdmin" role="button" @click="addLibrary">
             <v-list-item-content>
               <v-list-item-title>{{ $t('welcome.add_library') }}</v-list-item-title>
             </v-list-item-content>
@@ -145,7 +146,7 @@
           </v-list-item>
 
           <!--   LOGOUT     -->
-          <v-list-item @click="logoutConfirmDialog = true">
+          <v-list-item role="button" @click="logoutConfirmDialog = true">
             <v-list-item-content>
               <v-list-item-title>{{ $t('navigation.logout') }}</v-list-item-title>
             </v-list-item-content>

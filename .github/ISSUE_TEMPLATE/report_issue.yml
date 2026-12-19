@@ -45,7 +45,7 @@ body:
       label: Logs
       description: |
 
-        If applicable, add an excerpt of the log file (max 20 lines) _AND_ attach the complete log file or a link to a gist/pastebin containing the log file ([where to find the logs](https://tales.org/docs/faq#where-can-i-find-the-log-files)).
+        If applicable, add an excerpt of the log file (max 20 lines) _AND_ attach the complete log file or a link to a gist/pastebin containing the log file.
       placeholder: |
         You can paste the logs in pure text or upload it as an attachment.
 
@@ -77,7 +77,6 @@ body:
         - jar
         - Docker
         - Microsoft Store
-        - from download.tales.org
         - other (please provide more details below)
     validations:
       required: true
@@ -98,8 +97,6 @@ body:
         - label: I have searched the existing issues (open AND closed) and this is a new ticket, **NOT** a duplicate or related to another open issue.
           required: true
         - label: I have written a short but informative title.
-          required: true
-        - label: I have checked the [FAQ](https://tales.org/docs/faq).
           required: true
         - label: I have updated the app to the latest version.
           required: true

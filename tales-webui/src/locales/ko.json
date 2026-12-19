@@ -15,6 +15,11 @@
       "counter": "{0} 파일",
       "counterSize": "{0} 파일 (전체 {1}개)"
     },
+    "input": {
+      "appendAction": "{0} 보조 버튼",
+      "clear": "{0} 지우기",
+      "prependAction": "{0} 보조 버튼"
+    },
     "noDataText": "데이터가 없습니다"
   },
   "account_settings": {
@@ -172,7 +177,6 @@
     "tooltip_incognito": "읽기 진행률은 저장되지 않습니다"
   },
   "shelfview_bookshelf": {
-    "badge_label": "Tales",
     "badge_fixed_page": "Tales 페이지 리더로 열립니다",
     "badge_pdf": "Tales PDF 페이지 리더로 열립니다",
     "badge_text": "Tales 텍스트 리더로 열립니다",
@@ -230,8 +234,9 @@
     "end_of_book_title": "마지막 페이지",
     "end_of_book_message": "이 책을 끝까지 읽었습니다.",
     "read_next_book": "다음 권 이어보기",
-    "finish_book": "종결",
-    "exit_reader": "나가기",
+    "finish_book": "다 읽음으로 표시",
+    "exit_reader": "목록으로 나가기",
+    "end_of_book_stay": "이 쪽에 머물기",
     "no_next_book": "마지막 권입니다.",
     "search": "본문 검색",
     "search_previous": "이전 검색 결과",
@@ -259,6 +264,7 @@
     "dictionary_provider_web": "웹 검색",
     "dictionary_search_web": "웹 사전 검색",
     "page_jump": "페이지 번호 입력",
+    "page_scrub": "끌어서 쪽 이동",
     "page_n": "{n}쪽",
     "shortcut_keys_move": "← / → 방향키",
     "shortcut_keys_page": "Page Up / Page Down",
@@ -405,8 +411,8 @@
     "pause_read_aloud": "낭독 일시정지",
     "resume_read_aloud": "낭독 이어서",
     "shortcut_hint": "방향키, Page Up, Page Down, Home, End, 화면 스와이프로 이동합니다. 물음표를 누르면 단축키 목록이 열립니다.",
-    "reader_aria_label": "{title} 리더, 전체 {total} 중 {unit} {position}",
-    "reader_live_status": "전체 {total} 중 {unit} {position}",
+    "reader_aria_label": "{title} 리더, {total}{unit} 중 {position}{unit}",
+    "reader_live_status": "{total}{unit} 중 {position}{unit}",
     "unit_page": "쪽",
     "unit_paragraph": "문단",
     "shortcut_contents": "목차 열고 닫기",
@@ -458,6 +464,9 @@
     "manual_ordering": "수동 정렬"
   },
   "browse_series": {
+    "read_continue": "이어 읽기",
+    "read_first": "첫 권부터 읽기",
+    "read_next": "다음 권 읽기",
     "earliest_year_from_release_dates": "올해는 시리즈의 모든 책들의 발매일로부터 가장 이른 해이다",
     "remove_from_collection": "모음집에서 시리즈 제거",
     "series_no_summary": "이 시리즈는 요약이 없어서 저희가 골라드렸습니다!",
@@ -558,8 +567,10 @@
     "sidecars": "사이드카",
     "tags": "태그",
     "txt": "텍스트",
-    "ui": "유저 인터페이스",
+    "ui": "화면",
+    "read_progress": "읽은 정도",
     "unavailable": "사용할 수 없음",
+    "unread_count": "안 읽은 책 {count}권",
     "unlock_all": "전체 잠금 해제",
     "url": "URL",
     "use_filter_panel_to_change_filter": "필터패널에서 선택을 바꿔보세요",
@@ -1287,6 +1298,10 @@
     "logout": "로그아웃",
     "open_menu": "메뉴 열기"
   },
+  "home_empty": {
+    "subtitle_no_library": "아직 볼 수 있는 서재가 없습니다. 왼쪽 메뉴에서 서재를 추가하거나 관리자에게 요청하세요.",
+    "title": "읽을 서재를 고르세요"
+  },
   "no_libraries_pinned": {
     "subtitle": "점 3개 메뉴에서 라이브러리를 고정 할 수 있습니다",
     "title": "고정된 라이브러리 없음"
@@ -1317,7 +1332,7 @@
     "search_results_for": "\"{name}\" 검색 결과"
   },
   "searchbox": {
-    "in_library": "{library} 에서",
+    "in_library": "{library} 서재",
     "no_results": "결과 없음",
     "search_all": "모두 검색…",
     "shortcut_hint": "검색 (단축키: / )"
@@ -1348,6 +1363,7 @@
     "label_delete_empty_collections": "스캔 후 빈 모음집 삭제",
     "label_delete_empty_readlists": "스캔 후 빈 읽기 목록 삭제",
     "label_rememberme_duration": "로그인 상태 유지 시간 (일)",
+    "label_renew_rememberme_key": "로그인 상태 유지 키 다시 만들기 (모든 기기에서 다시 로그인해야 합니다)",
     "label_server_context_path": "기본 URL",
     "label_server_port": "서버 포트",
     "label_task_pool_size": "작업 스레드",

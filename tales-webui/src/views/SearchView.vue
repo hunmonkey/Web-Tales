@@ -117,7 +117,8 @@ import {throttle} from 'lodash'
 import {PageLoader} from '@/types/pageLoader'
 import {ItemContext} from '@/types/items'
 import {
-  BookSearch, SearchConditionAnyOfBook, SearchConditionAnyOfSeries,
+  BookSearch, SearchConditionAllOfSeries, SearchConditionAnyOfBook, SearchConditionAnyOfSeries,
+  SearchConditionDeleted,
   SearchConditionOneShot,
   SearchConditionSeriesId, SearchOperatorIs,
   SearchOperatorIsFalse,
@@ -297,10 +298,14 @@ export default Vue.extend({
       if (search) {
         this.loaderSeries = new PageLoader<SeriesDto>({size: this.pageSize}, (pageable: PageRequest) => this.$talesSeries.getSeriesList({
           fullTextSearch: search,
-          condition: new SearchConditionOneShot(new SearchOperatorIsFalse()),
+          condition: new SearchConditionAllOfSeries([
+            new SearchConditionOneShot(new SearchOperatorIsFalse()),
+            new SearchConditionDeleted(new SearchOperatorIsFalse()),
+          ]),
         } as SeriesSearch, pageable))
         this.loaderBooks = new PageLoader<BookDto>({size: this.pageSize}, (pageable: PageRequest) => this.$talesBooks.getBooksList({
           fullTextSearch: search,
+          condition: new SearchConditionDeleted(new SearchOperatorIsFalse()),
         } as BookSearch, pageable))
       } else {
         this.loaderSeries = null as unknown as PageLoader<SeriesDto>

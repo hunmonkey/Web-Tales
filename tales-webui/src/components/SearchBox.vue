@@ -103,6 +103,8 @@ import {getReadProgress} from '@/functions/book-progress'
 import {ReadStatus} from '@/types/enum-books'
 import {
   BookSearch,
+  SearchConditionAllOfSeries,
+  SearchConditionDeleted,
   SearchConditionOneShot,
   SearchOperatorIsFalse,
   SeriesSearch,
@@ -160,6 +162,11 @@ export default Vue.extend({
           results.push({header: this.$t('common.books').toString().toUpperCase()})
           results.push(...this.books.map(o => ({...o, type: 'book'})))
         }
+        // The "search everything" row above is always there, so the list is
+        // never empty and Vuetify's own no-data text can never show.
+        if (this.showResults && this.series.length === 0 && this.books.length === 0) {
+          results.push({header: this.$t('searchbox.no_results').toString()})
+        }
       }
       return results
     },
@@ -178,10 +185,14 @@ export default Vue.extend({
         this.loading = true
         this.series = (await this.$talesSeries.getSeriesList({
           fullTextSearch: query,
-          condition: new SearchConditionOneShot(new SearchOperatorIsFalse()),
+          condition: new SearchConditionAllOfSeries([
+            new SearchConditionOneShot(new SearchOperatorIsFalse()),
+            new SearchConditionDeleted(new SearchOperatorIsFalse()),
+          ]),
         } as SeriesSearch, {size: this.pageSize})).content
         this.books = (await this.$talesBooks.getBooksList({
           fullTextSearch: query,
+          condition: new SearchConditionDeleted(new SearchOperatorIsFalse()),
         } as BookSearch, {size: this.pageSize})).content
         this.showResults = true
         this.loading = false

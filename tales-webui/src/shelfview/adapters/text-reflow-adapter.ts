@@ -20,6 +20,7 @@ export class TextReflowAdapter implements ReaderAdapter {
   private currentParagraphIndex = 0
   private currentCharacterOffset = 0
   private charsPerPage = 0
+  private paragraphOverhead = 0
   private pageStarts: number[] = []
 
   constructor(
@@ -117,8 +118,9 @@ export class TextReflowAdapter implements ReaderAdapter {
     return this.content?.paragraphs.length ?? 0
   }
 
-  setPagination(charsPerPage: number): void {
+  setPagination(charsPerPage: number, paragraphOverhead = 0): void {
     this.charsPerPage = Number.isFinite(charsPerPage) && charsPerPage > 0 ? Math.floor(charsPerPage) : 0
+    this.paragraphOverhead = paragraphOverhead > 0 ? paragraphOverhead : 0
     this.rebuildPages()
   }
 
@@ -195,7 +197,7 @@ export class TextReflowAdapter implements ReaderAdapter {
 
   private rebuildPages(): void {
     const lengths = (this.content?.paragraphs ?? []).map(text => text.length)
-    this.pageStarts = shelfViewBuildTextPageStarts(lengths, this.charsPerPage)
+    this.pageStarts = shelfViewBuildTextPageStarts(lengths, this.charsPerPage, this.paragraphOverhead)
   }
 
   private moveToParagraph(

@@ -4,6 +4,7 @@
       <v-card
         :width="width"
         @click="onClick"
+        @keydown.enter.self="onClick"
         :class="['item-card-surface', noLink ? 'no-link' : '']"
         :ripple="false"
       >
@@ -26,10 +27,12 @@
                 text-color="white"
                 x-small
                 label
+                :aria-label="$t(shelfViewBadge.tooltipKey)"
                 v-on="on"
               >
-                <v-icon x-small left>{{ shelfViewBadge.icon }}</v-icon>
-                {{ $t(shelfViewBadge.labelKey) }}
+                <!-- The chip used to spell "Tales" on every cover, which told
+                     the reader nothing. The icon is what differs per format. -->
+                <v-icon x-small>{{ shelfViewBadge.icon }}</v-icon>
               </v-chip>
             </template>
             <span>{{ $t(shelfViewBadge.tooltipKey) }}</span>
@@ -60,6 +63,8 @@
 
           <!-- unread count for series -->
           <span v-else-if="unreadCount"
+                :title="$t('common.unread_count', {count: unreadCount})"
+                :aria-label="$t('common.unread_count', {count: unreadCount})"
                 class="white--text pa-1 px-2 text-subtitle-2"
                 :style="{background: 'orange', position: 'absolute', right: 0}"
           >
@@ -135,6 +140,7 @@
           <v-progress-linear
             v-if="isInProgress"
             :value="readProgressPercentage"
+            :aria-label="$t('common.read_progress')"
             color="secondary"
             height="6"
             style="position: absolute; bottom: 0"

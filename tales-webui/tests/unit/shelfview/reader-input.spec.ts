@@ -1,6 +1,7 @@
 import {
   ShelfViewTouchStageState,
   shelfViewCenterTapAction,
+  shelfViewContinuousScrollKeyStep,
   shelfViewReaderKeyboardAction,
   shelfViewShouldIgnoreShortcutTarget,
   shelfViewTapAction,
@@ -126,5 +127,26 @@ describe('ShelfView reader input helpers', () => {
     expect(shelfViewShouldIgnoreShortcutTarget(editable)).toBe(true)
     expect(shelfViewShouldIgnoreShortcutTarget(document.createElement('button'))).toBe(false)
     expect(shelfViewShouldIgnoreShortcutTarget(null)).toBe(false)
+  })
+
+  it('leaves keys to the widgets that use them', () => {
+    const slider = document.createElement('div')
+    slider.setAttribute('role', 'slider')
+    const button = document.createElement('button')
+
+    expect(shelfViewShouldIgnoreShortcutTarget(slider, 'ArrowRight')).toBe(true)
+    expect(shelfViewShouldIgnoreShortcutTarget(button, ' ')).toBe(true)
+    expect(shelfViewShouldIgnoreShortcutTarget(button, 'Enter')).toBe(true)
+    expect(shelfViewShouldIgnoreShortcutTarget(button, 'ArrowRight')).toBe(false)
+  })
+
+  it('turns the vertical keys into a scroll step for continuous scroll', () => {
+    expect(shelfViewContinuousScrollKeyStep('ArrowDown')).toBe(0.15)
+    expect(shelfViewContinuousScrollKeyStep('ArrowUp')).toBe(-0.15)
+    expect(shelfViewContinuousScrollKeyStep('PageDown')).toBe(0.9)
+    expect(shelfViewContinuousScrollKeyStep('PageUp')).toBe(-0.9)
+    expect(shelfViewContinuousScrollKeyStep(' ')).toBe(0.9)
+    expect(shelfViewContinuousScrollKeyStep(' ', true)).toBe(-0.9)
+    expect(shelfViewContinuousScrollKeyStep('ArrowRight')).toBeUndefined()
   })
 })

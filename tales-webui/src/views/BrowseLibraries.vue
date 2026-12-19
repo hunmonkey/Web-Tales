@@ -734,6 +734,10 @@ export default Vue.extend({
       if (this.filters.complete && this.filters.complete.length > 0) conditions.push(...this.filters.complete)
       if (this.filters.oneshot && this.filters.oneshot.length > 0) conditions.push(...this.filters.oneshot)
       if (this.filters.deleted && this.filters.deleted.length > 0) conditions.push(...this.filters.deleted)
+      // What was removed from the library, or has lost its file, stays out of
+      // the list until the "unavailable" filter asks for it (SV-1298 removes by
+      // soft delete, so without this a removed entry never left the screen).
+      else conditions.push(new SearchConditionDeleted(new SearchOperatorIsFalse()))
       authorRoles.forEach((role: string) => {
         if (role in this.filters) {
           const authorConditions = this.filters[role].map((name: string) => {

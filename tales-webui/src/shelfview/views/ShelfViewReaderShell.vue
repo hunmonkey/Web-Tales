@@ -6,6 +6,7 @@
       'shelfview-reader-shell--thumbnails': thumbnailStripReserved,
       'shelfview-reader-shell--page-dock': pageDockReserved,
       'shelfview-reader-shell--chrome-visible': chromeVisible,
+      'shelfview-reader-shell--side-panel': sidePanelReserved,
     }"
     dark
     fluid
@@ -49,7 +50,11 @@
         class="shelfview-reader-shell__page-controls"
         data-testid="shelfview-reader-page-controls"
       >
+        <!-- On a narrow screen the dock below carries paging and settings, and
+             keeping a second copy here pushed fit, fullscreen and settings off
+             the right edge of a 360px screen (the row needs 486px). -->
         <v-btn
+          v-if="!pageDockReserved"
           icon
           :disabled="!canGoPrevious"
           :aria-label="$t('shelfview_reader.previous_page')"
@@ -60,10 +65,11 @@
         </v-btn>
 
         <span
+          v-if="!pageDockReserved"
           class="shelfview-reader-shell__page-counter"
           data-testid="shelfview-reader-page-counter"
         >
-          {{ currentPageLabel }} / {{ pagesCount }}
+          {{ pageCounterLabel }}
         </span>
 
         <span
@@ -73,6 +79,7 @@
         >{{ progressPercentLabel }}</span>
 
         <v-btn
+          v-if="!pageDockReserved"
           icon
           :disabled="!canGoNext"
           :aria-label="$t('shelfview_reader.next_page')"
@@ -118,6 +125,7 @@
         </v-tooltip>
 
         <v-btn
+          v-if="!pageDockReserved"
           text
           small
           class="shelfview-reader-shell__control-toggle shelfview-reader-shell__settings-button"
@@ -285,6 +293,29 @@
               data-testid="shelfview-reader-page-jump"
               @change="goToPageJumpInput"
               @keyup.enter="goToPageJumpInput"
+            />
+          </div>
+
+          <!-- Typing a number only helps a reader who knows the number. Dragging
+               is how a place is found by looking, and the page behind the panel
+               follows the handle. -->
+          <div
+            v-if="fixedPageControlsVisible && pagesCount > 1"
+            class="shelfview-reader-shell__setting-row shelfview-reader-shell__setting-row--static"
+          >
+            <v-icon small>mdi-ray-start-end</v-icon>
+            <input
+              class="shelfview-reader-shell__page-scrub"
+              type="range"
+              min="1"
+              step="1"
+              :max="pagesCount"
+              :value="currentPageNumber"
+              :dir="readingDirection === 'RTL' ? 'rtl' : 'ltr'"
+              :aria-label="$t('shelfview_reader.page_scrub')"
+              :aria-valuetext="`${currentPageNumber} / ${pagesCount}`"
+              data-testid="shelfview-reader-page-scrub"
+              @input="onPageScrub"
             />
           </div>
 
@@ -828,7 +859,7 @@
         class="shelfview-reader-shell__page-counter"
         data-testid="shelfview-reader-dock-counter"
       >
-        {{ currentPageLabel }} / {{ pagesCount }}
+        {{ pageCounterLabel }}
       </span>
 
       <!-- The page number changes with the font size on a TXT, so a percentage
@@ -918,6 +949,10 @@
           decoding="async"
           data-testid="shelfview-reader-thumbnail-image"
         />
+        <span
+          class="shelfview-reader-shell__thumbnail-number"
+          aria-hidden="true"
+        >{{ thumbnail.pageIndex + 1 }}</span>
       </button>
     </section>
 
@@ -1948,7 +1983,7 @@
             data-testid="shelfview-reader-end-close"
             @click="closeEndOfBookPrompt"
           >
-            {{ $t('shelfview_reader.shortcuts_close') }}
+            {{ $t('shelfview_reader.end_of_book_stay') }}
           </v-btn>
         </div>
       </div>
@@ -2029,6 +2064,7 @@ import {
   ShelfViewReaderInputAction,
   ShelfViewTouchPoint,
   ShelfViewTouchStageState,
+  shelfViewContinuousScrollKeyStep,
   shelfViewReaderKeyboardAction,
   shelfViewShouldIgnoreShortcutTarget,
   shelfViewTapAction,
@@ -2071,7 +2107,10 @@ import {
   shelfViewTextFontFamily,
   shelfViewTextTheme,
 } from '@/shelfview/functions/text-reflow-view'
-import {shelfViewEstimateCharsPerPage} from '@/shelfview/functions/text-pagination'
+import {
+  shelfViewEstimateCharsPerPage,
+  shelfViewEstimateParagraphOverhead,
+} from '@/shelfview/functions/text-pagination'
 
 interface ShelfViewPageSource {
   pageIndex: number,
@@ -2139,6 +2178,9 @@ type ShelfViewReaderStateStatus =
 const SHELFVIEW_FIXED_PAGE_FORMAT: ShelfViewPreferenceFormat = 'FIXED_PAGE_SEQUENCE'
 const SHELFVIEW_TEXT_FORMAT: ShelfViewPreferenceFormat = 'TEXT_REFLOW'
 const SHELFVIEW_GLOBAL_SCOPE_ID = 'GLOBAL'
+// The page strip is how a comic is skimmed, so having to switch it back on for
+// every book made it useless. It is a habit of this browser, not of one book.
+const THUMBNAIL_STRIP_STORAGE_KEY = 'shelfview.reader.thumbnail-strip'
 const POSITION_SAVE_DEBOUNCE_MS = 2000
 const TEXT_SEARCH_DEBOUNCE_MS = 250
 const TEXT_SCROLL_SETTLE_MS = 150
@@ -2178,6 +2220,16 @@ export default Vue.extend({
     loading: true,
     failedPageIndexes: [] as number[],
     loadedPageKeys: [] as string[],
+    // The page the view was last put on in continuous scroll. Images above it
+    // are still loading then, and without scroll anchoring (Safari) each one
+    // that arrives pushes the page down, so it is put back until the reader
+    // touches the page.
+    continuousAnchorPageIndex: undefined as number | undefined,
+    // True when the saved position could not be read. Until the reader moves,
+    // nothing is saved, so a failed load cannot overwrite page 80 with page 1.
+    tabbing: false,
+    positionLoadFailed: false,
+    positionMoved: false,
     widePageIndexes: [] as number[],
     mixedContentIndex: 0,
     pageImageReloadNonce: 0,
@@ -2263,7 +2315,7 @@ export default Vue.extend({
     touchStart: undefined as ShelfViewTouchPoint | undefined,
     touchStartScrollLeft: undefined as number | undefined,
     selectionRect: undefined as {top: number, left: number} | undefined,
-    appliedCharsPerPage: undefined as number | undefined,
+    appliedCharsPerPage: undefined as string | undefined,
     scrollFrameHandle: undefined as number | undefined,
     textScrollTimer: undefined as number | undefined,
     viewportFrameHandle: undefined as number | undefined,
@@ -2338,6 +2390,11 @@ export default Vue.extend({
   watch: {
     dictionaryQuery() {
       void this.refreshDictionaryServerLookup()
+    },
+    // The side panel takes room from the page, so what is laid out beside it is
+    // budgeted and brought back into view again, as after a resize.
+    sidePanelReserved() {
+      this.$nextTick(() => this.applyReaderViewportChange())
     },
   },
   computed: {
@@ -2571,6 +2628,17 @@ export default Vue.extend({
       if (!Number.isFinite(progression)) return ''
       return `${Math.round(Math.max(0, Math.min(1, progression)) * 100)}%`
     },
+    // A mixed book counts pages inside the current file, so five loose pictures
+    // in a ZIP all read "1 / 1". The file's place in the book is the figure
+    // that actually moves, so it leads, and stands alone for a one-page file.
+    pageCounterLabel(): string {
+      const pages = `${this.currentPageLabel} / ${this.pagesCount}`
+      const itemsCount = this.mixedContentAdapter?.getItemsCount() ?? 0
+      if (itemsCount < 2 || this.currentLocator?.kind !== 'MIXED') return pages
+
+      const items = `${this.currentLocator.itemIndex + 1} / ${itemsCount}`
+      return this.pagesCount > 1 ? `${items} · ${pages}` : items
+    },
     currentPageLabel(): string {
       const visiblePages = this.visiblePageSources.map(page => page.pageIndex + 1)
       if (visiblePages.length > 1 && this.readerLayout === 'DOUBLE_PAGE') {
@@ -2739,11 +2807,22 @@ export default Vue.extend({
     readerTextVisible(): boolean {
       return this.visibleTextParagraphs.length > 0
     },
+    // On a wide screen the settings panel used to lie over the right third of
+    // the page, hiding the effect of fit, filter or line height behind the
+    // control that changed it. From the `lg` breakpoint up the page moves aside
+    // instead; below that the text column would have to narrow and repaginate
+    // every time the panel opened, so the panel keeps overlaying there.
+    sidePanelReserved(): boolean {
+      return this.chromeVisible &&
+        (this.overflowMenuOpen || this.textSettingsOpen) &&
+        this.$vuetify.breakpoint.lgAndUp
+    },
     stageClasses(): object {
       return {
         'shelfview-reader-shell__stage--continuous': this.readerLayout === 'CONTINUOUS_SCROLL',
         'shelfview-reader-shell__stage--fixed': this.fixedPageControlsVisible,
         'shelfview-reader-shell__stage--panning': this.fixedPagePanning,
+        'shelfview-reader-shell__stage--tabbed': this.tabbing,
         'shelfview-reader-shell__stage--text': this.textControlsVisible,
       }
     },
@@ -3085,6 +3164,9 @@ export default Vue.extend({
       this.setupRequestId = requestId
       this.loading = true
       this.error = undefined
+      this.positionLoadFailed = false
+      this.positionMoved = false
+      this.continuousAnchorPageIndex = undefined
       this.manifest = undefined as unknown as ShelfViewManifest
       this.bookmarks = []
       this.highlights = []
@@ -3108,7 +3190,7 @@ export default Vue.extend({
       // book change would pop the chrome back over a fullscreen page.
       this.chromeVisible = !this.isFullscreen
       this.overflowMenuOpen = false
-      this.thumbnailStripOpen = false
+      this.thumbnailStripOpen = this.browserStorage()?.getItem(THUMBNAIL_STRIP_STORAGE_KEY) === '1'
       this.siblingNext = undefined
       this.endOfBookPromptOpen = false
       this.bookFinished = false
@@ -3168,7 +3250,14 @@ export default Vue.extend({
       } catch (e) {
         if (requestId === this.setupRequestId) this.error = e
       } finally {
-        if (requestId === this.setupRequestId) this.loading = false
+        if (requestId === this.setupRequestId) {
+          this.loading = false
+          // The pages only exist once the spinner is gone, so this is the first
+          // moment the saved place can be scrolled to. Without it a book in
+          // continuous scroll reopened at the top and the first scroll event
+          // then saved page 1 over the real position.
+          this.$nextTick(() => this.restoreCurrentVisibleContent())
+        }
       }
     },
     async loadSeries(
@@ -3221,6 +3310,7 @@ export default Vue.extend({
 
         return savedPosition
       } catch (e) {
+        this.positionLoadFailed = true
         this.setReaderStateStatus(this.browserOffline() ? 'OFFLINE' : 'ERROR', this.$t('shelfview_reader.status_unavailable') as string)
         return undefined
       }
@@ -3382,6 +3472,12 @@ export default Vue.extend({
     ) {
       this.notePageAspect(pageIndex, e)
 
+      if (this.readerLayout === 'CONTINUOUS_SCROLL' &&
+        this.continuousAnchorPageIndex === this.currentPageIndex &&
+        pageIndex < this.currentPageIndex) {
+        this.$nextTick(() => this.scrollCurrentPageIntoView())
+      }
+
       const key = this.pageImageKey(pageIndex)
       if (this.loadedPageKeys.includes(key)) return
 
@@ -3430,50 +3526,61 @@ export default Vue.extend({
       const stage = this.$refs.readerStage as HTMLElement | undefined
       if (!stage) return
 
-      const charsPerPage = this.readerLayout === 'SINGLE_PAGE'
-        ? this.estimatedCharsPerPage(stage)
-        : 0
-      if (charsPerPage === undefined) return
+      const metrics = this.textPageMetrics(stage)
+      if (!metrics) return
+      const single = this.readerLayout === 'SINGLE_PAGE'
+      const charsPerPage = single ? shelfViewEstimateCharsPerPage(metrics) : 0
+      const paragraphOverhead = single ? shelfViewEstimateParagraphOverhead(metrics) : 0
       // Rebuilding the page table walks every paragraph, and a resize burst
       // recomputes the same budget over and over, so an unchanged budget is
       // dropped here rather than inside the adapters.
-      if (charsPerPage === this.appliedCharsPerPage) return
+      const applied = `${charsPerPage}:${paragraphOverhead}`
+      if (applied === this.appliedCharsPerPage) return
 
-      this.appliedCharsPerPage = charsPerPage
-      this.textAdapter?.setPagination(charsPerPage)
-      this.mixedContentAdapter?.setPagination(charsPerPage)
+      this.appliedCharsPerPage = applied
+      this.textAdapter?.setPagination(charsPerPage, paragraphOverhead)
+      this.mixedContentAdapter?.setPagination(charsPerPage, paragraphOverhead)
     },
-    estimatedCharsPerPage(stage: HTMLElement): number | undefined {
-      const stageWidth = stage.clientWidth
-      const stageHeight = stage.clientHeight - this.readerStageVerticalPadding(stage)
+    // The numbers the page budget is estimated from. They have to follow the
+    // padding rules of `.shelfview-reader-shell__text`, including the narrower
+    // ones under 600px: budgeting a phone with the desktop margins left every
+    // page half empty, and ignoring the taller bottom padding ran a desktop
+    // page a line past the screen.
+    textPageMetrics(stage: HTMLElement) {
+      const stageWidth = stage.clientWidth - this.readerStagePadding(stage, 'Left', 'Right')
+      const stageHeight = stage.clientHeight - this.readerStagePadding(stage, 'Top', 'Bottom')
       if (stageWidth <= 0 || stageHeight <= 0) return undefined
 
-      return shelfViewEstimateCharsPerPage({
+      const narrow = this.$vuetify.breakpoint.width <= 600
+      const marginY = Math.max(18, Math.round(this.textPageMargin * 0.75))
+      return {
         columnWidth: Math.min(stageWidth, this.textContentWidth),
         viewportHeight: stageHeight,
         fontSize: this.textFontSize,
         lineHeight: this.textLineHeight,
-        marginX: this.textPageMargin,
-        marginY: Math.max(18, Math.round(this.textPageMargin * 0.75)),
-      })
+        marginX: narrow ? Math.min(this.textPageMargin, 28) : this.textPageMargin,
+        marginY: narrow ? Math.max(20, marginY * 0.66) : marginY,
+        marginBottom: narrow ? 40 : 56,
+        paragraphSpacing: this.textParagraphSpacing,
+      }
     },
-    // clientHeight counts the stage padding, and the toolbar reservation makes
-    // that padding big enough to matter, so the page budget is measured against
-    // the height the text can actually use rather than the whole stage.
-    readerStageVerticalPadding(stage: HTMLElement): number {
+    // clientWidth and clientHeight count the stage padding, and the toolbar and
+    // side panel reservations make that padding big enough to matter, so the
+    // page budget is measured against the room the text can actually use.
+    readerStagePadding(stage: HTMLElement, start: 'Left' | 'Top', end: 'Right' | 'Bottom'): number {
       const styles = window.getComputedStyle?.(stage)
       if (!styles) return 0
 
-      const top = Number.parseFloat(styles.paddingTop)
-      const bottom = Number.parseFloat(styles.paddingBottom)
-      return (Number.isFinite(top) ? top : 0) + (Number.isFinite(bottom) ? bottom : 0)
+      const a = Number.parseFloat(styles[`padding${start}` as 'paddingTop'])
+      const b = Number.parseFloat(styles[`padding${end}` as 'paddingBottom'])
+      return (Number.isFinite(a) ? a : 0) + (Number.isFinite(b) ? b : 0)
     },
     async previousPage() {
       if (!this.adapter) return
 
       this.failedPageIndexes = []
       if (this.mixedContentAdapter) {
-        await this.mixedContentAdapter.previous()
+        if (!await this.turnMixedSpread(false)) await this.mixedContentAdapter.previous()
         this.normalizeReaderLayout()
         this.syncAdapterState()
         this.$nextTick(() => this.restoreCurrentTextScrollPosition())
@@ -3487,8 +3594,10 @@ export default Vue.extend({
           this.syncAdapterState()
           this.$nextTick(() => this.restoreCurrentTextScrollPosition())
         } else {
-          await this.textAdapter.previous()
-          this.syncAdapterState()
+          // Continuous text shows the whole book, so "previous" moves the view
+          // and the scroll handler records where the reader ended up.
+          this.scrollReaderStageBy(-0.9)
+          return
         }
         this.schedulePositionSave()
         return
@@ -3499,6 +3608,14 @@ export default Vue.extend({
     async nextPage() {
       if (!this.adapter) return
 
+      if (this.continuousScrollAtBookEnd()) {
+        this.openEndOfBookPrompt()
+        return
+      }
+      if (this.textAdapter && this.readerLayout === 'CONTINUOUS_SCROLL') {
+        this.scrollReaderStageBy(0.9)
+        return
+      }
       if (!this.canGoNext) {
         this.openEndOfBookPrompt()
         return
@@ -3506,7 +3623,7 @@ export default Vue.extend({
 
       this.failedPageIndexes = []
       if (this.mixedContentAdapter) {
-        await this.mixedContentAdapter.next()
+        if (!await this.turnMixedSpread(true)) await this.mixedContentAdapter.next()
         this.normalizeReaderLayout()
         this.syncAdapterState()
         this.$nextTick(() => this.restoreCurrentTextScrollPosition())
@@ -3519,9 +3636,6 @@ export default Vue.extend({
           await this.textAdapter.nextPage()
           this.syncAdapterState()
           this.$nextTick(() => this.restoreCurrentTextScrollPosition())
-        } else {
-          await this.textAdapter.next()
-          this.syncAdapterState()
         }
         this.schedulePositionSave()
         return
@@ -3529,13 +3643,38 @@ export default Vue.extend({
 
       await this.goToPageIndex(shelfViewNextPageIndex(this.currentPageIndex, this.pagesCount, this.readerLayout, this.fixedPageCoverSingle, this.widePageIndexSet))
     },
-    async goToPageIndex(pageIndex: number) {
+    // An image item of a mixed archive shown as a spread has to turn two pages.
+    // The item's own next/previous is one page, which left half of the spread
+    // on screen and took a second press to clear. Returns whether it turned;
+    // with no spread left on that side it stands on the item's edge, so the
+    // item step the caller takes next leaves the item.
+    async turnMixedSpread(forward: boolean): Promise<boolean> {
+      const mixed = this.mixedContentAdapter
+      if (!mixed || this.readerLayout !== 'DOUBLE_PAGE' || mixed.isCurrentText()) return false
+
+      const step = forward ? shelfViewNextPageIndex : shelfViewPreviousPageIndex
+      const target = step(this.currentPageIndex, this.pagesCount, 'DOUBLE_PAGE', this.fixedPageCoverSingle, this.widePageIndexSet)
+      const turned = forward ? target > this.currentPageIndex : target < this.currentPageIndex
+      await mixed.goToCurrentItemContentIndex(turned ? target : forward ? this.pagesCount - 1 : 0)
+      return turned
+    },
+    /**
+     * `followScroll` is true only when the scroll handler reports where the
+     * reader already is. Every other caller is a jump (button, key, thumbnail),
+     * and in continuous scroll the view has to move there too; it used to
+     * change the page counter and leave the page on screen where it was.
+     */
+    async goToPageIndex(
+      pageIndex: number,
+      followScroll = false,
+    ) {
       if (!this.adapter) return
 
       this.failedPageIndexes = []
       if (this.mixedContentAdapter) {
         await this.mixedContentAdapter.goToCurrentItemContentIndex(pageIndex)
         this.syncAdapterState()
+        this.showJumpTarget(followScroll)
         this.schedulePositionSave()
         return
       }
@@ -3561,7 +3700,41 @@ export default Vue.extend({
         })
       }
       this.syncAdapterState()
+      this.showJumpTarget(followScroll)
       this.schedulePositionSave()
+    },
+    showJumpTarget(followScroll: boolean) {
+      if (followScroll) return
+
+      this.$nextTick(() => {
+        if (this.readerLayout === 'CONTINUOUS_SCROLL') {
+          this.restoreCurrentVisibleContent()
+          return
+        }
+        // A width-fitted page is taller than the stage; the next page used to
+        // open scrolled as far down as the last one had been.
+        const readerStage = this.$refs.readerStage as HTMLElement | undefined
+        if (readerStage && this.fixedPageControlsVisible) readerStage.scrollTop = 0
+      })
+    },
+    scrollReaderStageBy(fraction: number) {
+      const readerStage = this.$refs.readerStage as HTMLElement | undefined
+      if (!readerStage) return
+
+      this.continuousAnchorPageIndex = undefined
+      readerStage.scrollTop += Math.round(readerStage.clientHeight * fraction)
+    },
+    // The bottom of a continuous scroll is the end of the book, whichever page
+    // or paragraph happens to sit nearest the top of the screen. Two cases fall
+    // back to the page position instead: a mixed book, where the bottom is only
+    // the end of the current item, and a stage with nothing laid out yet, where
+    // "the bottom" says nothing.
+    continuousScrollAtBookEnd(): boolean {
+      if (this.readerLayout !== 'CONTINUOUS_SCROLL' || !this.readerStageAtVerticalEnd()) return false
+
+      const readerStage = this.$refs.readerStage as HTMLElement | undefined
+      if (this.mixedContentAdapter || !readerStage || readerStage.scrollHeight <= 0) return !this.canGoNext
+      return true
     },
     normalizeReaderLayout() {
       if (!this.availableReaderLayouts.includes(this.readerLayout)) {
@@ -3672,7 +3845,7 @@ export default Vue.extend({
       this.readerLayout = layout
       this.recomputeTextPagination()
       this.syncAdapterState()
-      this.$nextTick(() => this.restoreCurrentTextScrollPosition())
+      this.$nextTick(() => this.restoreCurrentVisibleContent())
       this.schedulePreferenceSave()
     },
     setReadingDirection(direction: ShelfViewFixedPageReadingDirection) {
@@ -3920,6 +4093,7 @@ export default Vue.extend({
     schedulePositionSave() {
       if (!this.adapter || !this.currentLocator || this.bookFinished || this.readerIncognito) return
 
+      this.positionMoved = true
       if (this.positionSaveTimer !== undefined) window.clearTimeout(this.positionSaveTimer)
       this.setReaderStateStatus('PENDING', this.$t('shelfview_reader.status_saving') as string)
       this.positionSaveTimer = window.setTimeout(() => {
@@ -3952,6 +4126,7 @@ export default Vue.extend({
         this.positionSaveTimer = undefined
       }
       if (!this.adapter || !this.currentLocator || this.bookFinished || this.readerIncognito || this.browserOffline()) return false
+      if (this.positionLoadFailed && !this.positionMoved) return false
 
       return this.$shelfViewState.savePositionOnUnload(this.bookId, {
         locator: this.currentLocator,
@@ -3968,6 +4143,7 @@ export default Vue.extend({
       // into keep reading right after it was finished (SV-1282). Incognito
       // reading records no progress at all, for the same reason.
       if (!this.adapter || !this.currentLocator || this.bookFinished || this.readerIncognito) return
+      if (this.positionLoadFailed && !this.positionMoved) return
       if (this.browserOffline()) {
         this.setReaderStateStatus('OFFLINE', this.$t('shelfview_reader.status_offline') as string)
         return
@@ -4431,6 +4607,12 @@ export default Vue.extend({
 
       return bookmark.locator.kind === 'TEXT' && bookmark.locator.paragraph === paragraphIndex
     },
+    onPageScrub(e: Event) {
+      const pageNumber = Number((e.target as HTMLInputElement).value)
+      if (!Number.isFinite(pageNumber)) return
+
+      void this.goToPageIndex(Math.round(clampNumber(pageNumber, 1, this.pagesCount)) - 1)
+    },
     async goToPageJumpInput() {
       const pageNumber = Number(this.pageJumpInput)
       if (!Number.isFinite(pageNumber)) {
@@ -4606,6 +4788,11 @@ export default Vue.extend({
     },
     toggleThumbnailStrip() {
       this.thumbnailStripOpen = !this.thumbnailStripOpen
+      try {
+        this.browserStorage()?.setItem(THUMBNAIL_STRIP_STORAGE_KEY, this.thumbnailStripOpen ? '1' : '0')
+      } catch (e) {
+        // Private mode or a full quota: the strip still works for this book.
+      }
     },
     toggleFullscreen() {
       if (!screenfull.isEnabled) return
@@ -5210,9 +5397,11 @@ export default Vue.extend({
       void this.flushReaderState()
     },
     async onReaderKeydown(e: KeyboardEvent) {
+      if (e.key === 'Tab') this.tabbing = true
       if (e.ctrlKey || e.altKey || e.metaKey) return
-      if (shelfViewShouldIgnoreShortcutTarget(e.target)) return
+      if (shelfViewShouldIgnoreShortcutTarget(e.target, e.key)) return
 
+      this.continuousAnchorPageIndex = undefined
       if (this.endOfBookPromptOpen) {
         if (e.key === 'Escape') {
           e.preventDefault()
@@ -5232,6 +5421,16 @@ export default Vue.extend({
         return
       }
 
+      if (this.readerLayout === 'CONTINUOUS_SCROLL' && this.adapter && !this.hasDisplayError) {
+        const step = shelfViewContinuousScrollKeyStep(e.key, e.shiftKey)
+        if (step !== undefined) {
+          e.preventDefault()
+          if (step > 0 && this.readerStageAtVerticalEnd()) await this.nextPage()
+          else this.scrollReaderStageBy(step)
+          return
+        }
+      }
+
       const action = shelfViewReaderKeyboardAction(e.key, this.readingDirection)
       if (!action) return
 
@@ -5239,6 +5438,7 @@ export default Vue.extend({
       await this.runReaderInputAction(action)
     },
     onReaderWheel(e: WheelEvent) {
+      this.continuousAnchorPageIndex = undefined
       if (this.readerLayout === 'CONTINUOUS_SCROLL' && !e.ctrlKey && !e.metaKey) {
         this.openEndPromptForContinuousScrollEnd(e)
         return
@@ -5280,6 +5480,8 @@ export default Vue.extend({
       this.schedulePreferenceSave()
     },
     onReaderPointerDown(e: PointerEvent) {
+      this.continuousAnchorPageIndex = undefined
+      this.tabbing = false
       if (e.pointerType !== 'mouse' || e.button !== 0) return
       if (shelfViewShouldIgnoreShortcutTarget(e.target)) return
 
@@ -5365,6 +5567,7 @@ export default Vue.extend({
       this.fixedPagePanning = false
     },
     onReaderTouchStart(e: TouchEvent) {
+      this.continuousAnchorPageIndex = undefined
       // A second finger means a pinch or a browser gesture, never a page turn.
       // Dropping the start point here also covers touchend, which fires once per
       // finger and would otherwise read the released finger as a swipe.
@@ -5481,7 +5684,7 @@ export default Vue.extend({
       if (!this.adapter || this.hasDisplayError || this.empty || this.endOfBookPromptOpen) return
       if (shelfViewShouldIgnoreShortcutTarget(e.target)) return
       if (!Number.isFinite(e.deltaY) || e.deltaY <= 0) return
-      if (this.canGoNext || !this.readerStageAtVerticalEnd()) return
+      if (!this.continuousScrollAtBookEnd()) return
 
       if (e.cancelable) e.preventDefault()
       this.openEndOfBookPrompt()
@@ -5588,7 +5791,7 @@ export default Vue.extend({
       const pageIndex = this.nearestContinuousContentIndex()
       if (pageIndex === undefined || pageIndex === this.currentPageIndex) return
 
-      void this.goToPageIndex(pageIndex)
+      void this.goToPageIndex(pageIndex, true)
     },
     async goToTextLocator(locator: ShelfViewTextLocator) {
       if (this.mixedContentAdapter?.isCurrentText()) {
@@ -5709,7 +5912,10 @@ export default Vue.extend({
         return
       }
 
-      if (this.readerLayout === 'CONTINUOUS_SCROLL') this.scrollCurrentPageIntoView()
+      if (this.readerLayout === 'CONTINUOUS_SCROLL') {
+        this.continuousAnchorPageIndex = this.currentPageIndex
+        this.scrollCurrentPageIntoView()
+      }
     },
     scrollCurrentPageIntoView() {
       const readerStage = this.$refs.readerStage as HTMLElement | undefined
@@ -5738,6 +5944,14 @@ export default Vue.extend({
       const selector = this.textControlsVisible ? '[data-text-paragraph-index]' : '[data-page-index]'
       const pages = Array.from(readerStage.querySelectorAll<HTMLElement>(selector))
       if (pages.length === 0) return undefined
+
+      // Scrolled to the very bottom, the last page is the one being read, even
+      // when it is too short for its top to come near the top of the stage.
+      // Without this a book read to its end stayed one page short of it.
+      if (readerStage.scrollHeight > 0 && readerStage.scrollTop > 0 && this.readerStageAtVerticalEnd()) {
+        const lastIndex = Number(pages[pages.length - 1].dataset[dataAttribute])
+        if (Number.isFinite(lastIndex)) return lastIndex
+      }
 
       const stageTop = readerStage.getBoundingClientRect().top
       let closestPageIndex: number | undefined
@@ -6174,6 +6388,13 @@ function isFiniteNumber(value: unknown): value is number {
   width: 82px;
 }
 
+.shelfview-reader-shell__page-scrub {
+  accent-color: var(--sv-chrome-accent);
+  flex: 1 1 auto;
+  height: 34px;
+  min-width: 0;
+}
+
 .shelfview-reader-shell__page-jump:focus {
   border-color: var(--sv-chrome-accent);
   outline: 2px solid var(--sv-chrome-accent);
@@ -6270,7 +6491,23 @@ function isFiniteNumber(value: unknown): value is number {
   padding-bottom: 160px;
 }
 
+.shelfview-reader-shell--side-panel .shelfview-reader-shell__stage {
+  padding-right: 396px;
+}
+
+.shelfview-reader-shell--side-panel .shelfview-reader-shell__stage--fixed {
+  padding-right: calc(380px + var(--sv-fixed-page-margin, 16px));
+}
+
 .shelfview-reader-shell__stage:focus {
+  outline: none;
+}
+
+/* Not `:focus-visible`: the stage is focused by script when a book opens, and
+   on a freshly loaded page the browser counts that as keyboard focus, so the
+   ring framed the page after every reload until the first click. It is shown
+   once Tab has actually been pressed, and dropped on the next click. */
+.shelfview-reader-shell__stage--tabbed:focus {
   outline: 2px solid var(--sv-chrome-accent);
   outline-offset: -6px;
 }
@@ -6556,6 +6793,14 @@ function isFiniteNumber(value: unknown): value is number {
   width: calc((50vw - 24px) * var(--sv-fixed-page-scale, 1));
 }
 
+.shelfview-reader-shell--side-panel .shelfview-reader-shell__pages--double .shelfview-reader-shell__page--fit-screen {
+  max-width: calc((50vw - 214px) * var(--sv-fixed-page-scale, 1));
+}
+
+.shelfview-reader-shell--side-panel .shelfview-reader-shell__pages--double .shelfview-reader-shell__page--fit-width {
+  width: calc((50vw - 214px) * var(--sv-fixed-page-scale, 1));
+}
+
 .shelfview-reader-shell__pages--continuous .shelfview-reader-shell__page {
   margin-bottom: var(--sv-fixed-page-gap, 12px);
 }
@@ -6738,6 +6983,22 @@ function isFiniteNumber(value: unknown): value is number {
   height: 70px;
   justify-content: center;
   padding: 3px;
+  position: relative;
+}
+
+/* A 58px picture of a page does not say which page it is. */
+.shelfview-reader-shell__thumbnail-number {
+  background: var(--sv-chrome-bg);
+  border-radius: 6px 0 var(--tales-radius-sm) 0;
+  bottom: 0;
+  color: var(--sv-chrome-text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  opacity: 0.9;
+  padding: 2px 4px;
+  position: absolute;
+  right: 0;
 }
 
 /* Colour alone cannot carry "you are here" (Rule_UIUX 1-4), so the current
@@ -7253,8 +7514,10 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 @media (max-width: 600px) {
+  /* Paging and settings live in the dock at this width, so the title can
+     have the room they used to take. */
   .shelfview-reader-shell__title {
-    max-width: 24vw;
+    max-width: 44vw;
   }
 
   .shelfview-reader-shell__page-counter {

@@ -1,10 +1,13 @@
 package org.tales.infrastructure.web
 
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.web.method.support.HandlerMethodArgumentResolver
 import org.springframework.web.servlet.HandlerExceptionResolver
+import org.springframework.web.servlet.HandlerInterceptor
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
@@ -117,6 +120,24 @@ class WebMvcConfiguration : WebMvcConfigurer {
           addCacheMapping(cacheImageContent, "/**")
         },
       ).addPathPatterns(imageResources)
+
+    // The API gets these from the security filter chain. Everything else (the web UI shell and
+    // its static files) never passes through that chain, so it is given them here.
+    registry
+      .addInterceptor(
+        object : HandlerInterceptor {
+          override fun preHandle(
+            request: HttpServletRequest,
+            response: HttpServletResponse,
+            handler: Any,
+          ): Boolean {
+            response.setHeader("X-Content-Type-Options", "nosniff")
+            response.setHeader("X-Frame-Options", "SAMEORIGIN")
+            response.setHeader("Referrer-Policy", "same-origin")
+            return true
+          }
+        },
+      ).excludePathPatterns("/api/**", "/opds/**", "/sse/**")
   }
 
   // The interceptors above set Cache-Control before the handler runs, so an

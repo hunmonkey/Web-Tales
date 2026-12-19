@@ -5,6 +5,12 @@ import org.tales.domain.model.Media
 import org.tales.infrastructure.web.setCachePrivate
 import java.time.ZoneOffset
 
+/**
+ * Sent with page content served inline. A page is whatever bytes the book holds (an SVG, or
+ * HTML wearing an image name), so opened directly it must not get to run script on this origin.
+ */
+const val PAGE_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
 fun getBookLastModified(media: Media) = media.lastModifiedDate.toInstant(ZoneOffset.UTC).toEpochMilli()
 
 fun ResponseEntity.BodyBuilder.setNotModified(media: Media): ResponseEntity.BodyBuilder = this.setCachePrivate().lastModified(getBookLastModified(media))

@@ -393,7 +393,7 @@ class BookController(
   ): ByteArray {
     contentRestrictionChecker.checkContentRestriction(principal.user, bookId)
 
-    return bookLifecycle.getThumbnailBytesByThumbnailId(thumbnailId)?.bytes
+    return bookLifecycle.getThumbnailBytesByThumbnailId(bookId, thumbnailId)?.bytes
       ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
   }
 

@@ -79,6 +79,10 @@ import ReorderLibraries from '@/components/ReorderLibraries.vue'
 import {Theme} from '@/types/themes'
 import {CLIENT_SETTING, LIBRARY_SORTS, LibrarySort} from '@/types/tales-clientsettings'
 
+// The tab is kept in the address, so a reload or the way back from another
+// screen returns to the tab that was open instead of always the first one.
+const TABS = ['ui', 'account', 'server', 'users']
+
 export default Vue.extend({
   name: 'PreferencesView',
   components: {AccountSettings, UiSettings, ServerSettings, ServerManagement, SettingsUsers, ReorderLibraries},
@@ -97,6 +101,15 @@ export default Vue.extend({
   // inside UsersList, which only exists while the users tab is active.
   created() {
     if ((this.$route.query.tab === 'users' || this.$route.name === 'settings-users-add') && this.isAdmin) this.tab = 3
+    else if (this.$route.query.tab === 'account') this.tab = 1
+    else if (this.$route.query.tab === 'server' && this.isAdmin) this.tab = 2
+  },
+  watch: {
+    tab(val: number) {
+      if (this.$route.query.tab === TABS[val]) return
+      this.$router.replace({query: {...this.$route.query, tab: TABS[val]}}).catch(() => {
+      })
+    },
   },
   computed: {
     isAdmin(): boolean {

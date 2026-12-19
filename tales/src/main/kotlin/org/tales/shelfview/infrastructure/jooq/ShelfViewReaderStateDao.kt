@@ -13,6 +13,7 @@ import org.tales.shelfview.domain.ShelfViewBookmark
 import org.tales.shelfview.domain.ShelfViewHighlight
 import org.tales.shelfview.domain.ShelfViewReaderPosition
 import org.tales.shelfview.domain.ShelfViewReaderPreference
+import org.tales.shelfview.domain.persistence.ShelfViewBookStateRepository
 import org.tales.shelfview.domain.persistence.ShelfViewBookmarkRepository
 import org.tales.shelfview.domain.persistence.ShelfViewHighlightRepository
 import org.tales.shelfview.domain.persistence.ShelfViewReaderPositionRepository
@@ -28,7 +29,8 @@ class ShelfViewReaderStateDao(
   ShelfViewReaderPositionRepository,
   ShelfViewBookmarkRepository,
   ShelfViewHighlightRepository,
-  ShelfViewReaderPreferenceRepository {
+  ShelfViewReaderPreferenceRepository,
+  ShelfViewBookStateRepository {
   private val position = Tables.SHELFVIEW_READER_POSITION
   private val bookmark = Tables.SHELFVIEW_BOOKMARK
   private val highlight = Tables.SHELFVIEW_HIGHLIGHT
@@ -367,6 +369,40 @@ class ShelfViewReaderStateDao(
   @Transactional
   override fun deleteAllPreferences() {
     dslRW.deleteFrom(preference).execute()
+  }
+
+  @Transactional
+  override fun moveBookState(
+    fromBookId: String,
+    toBookId: String,
+  ) {
+    // Position and per-book settings are keyed by the book id, so the target's keys are
+    // cleared first: a clash would abort the whole restore instead of just this move.
+    dslRW.deleteFrom(position).where(position.BOOK_ID.eq(toBookId)).execute()
+    dslRW
+      .update(position)
+      .set(position.BOOK_ID, toBookId)
+      .where(position.BOOK_ID.eq(fromBookId))
+      .execute()
+    dslRW
+      .update(bookmark)
+      .set(bookmark.BOOK_ID, toBookId)
+      .where(bookmark.BOOK_ID.eq(fromBookId))
+      .execute()
+    dslRW
+      .update(highlight)
+      .set(highlight.BOOK_ID, toBookId)
+      .where(highlight.BOOK_ID.eq(fromBookId))
+      .execute()
+
+    // "BOOK" is the scope type ShelfViewPreferenceController stores per-book settings under.
+    val bookScope = preference.SCOPE_TYPE.eq("BOOK")
+    dslRW.deleteFrom(preference).where(bookScope.and(preference.SCOPE_ID.eq(toBookId))).execute()
+    dslRW
+      .update(preference)
+      .set(preference.SCOPE_ID, toBookId)
+      .where(bookScope.and(preference.SCOPE_ID.eq(fromBookId)))
+      .execute()
   }
 
   private fun Record.toPosition() =

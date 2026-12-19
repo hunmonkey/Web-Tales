@@ -30,6 +30,7 @@ import org.tales.domain.model.Media
 import org.tales.domain.model.SeriesMetadata
 import org.tales.domain.model.TalesUser
 import org.tales.domain.model.ThumbnailBook
+import org.tales.domain.model.ThumbnailSeries
 import org.tales.domain.model.makeBook
 import org.tales.domain.model.makeLibrary
 import org.tales.domain.model.makeSeries
@@ -930,6 +931,33 @@ class SeriesControllerTest(
         assertThat(totalBookCount).isNull()
       }
     }
+  }
+
+  @Test
+  @WithMockCustomUser
+  fun `given two series when getting a thumbnail by id through the other series then returns not found`() {
+    val owner = seriesLifecycle.createSeries(makeSeries(name = "owner", libraryId = library.id))
+    val other = seriesLifecycle.createSeries(makeSeries(name = "other", libraryId = library.id))
+    val thumbnail =
+      seriesLifecycle.addThumbnailForSeries(
+        ThumbnailSeries(
+          thumbnail = Random.nextBytes(1),
+          seriesId = owner.id,
+          type = ThumbnailSeries.Type.USER_UPLOADED,
+          fileSize = 0,
+          mediaType = "",
+          dimension = Dimension(0, 0),
+        ),
+        MarkSelectedPreference.YES,
+      )
+
+    mockMvc
+      .get("/api/v1/series/${owner.id}/thumbnails/${thumbnail.id}")
+      .andExpect { status { isOk() } }
+
+    mockMvc
+      .get("/api/v1/series/${other.id}/thumbnails/${thumbnail.id}")
+      .andExpect { status { isNotFound() } }
   }
 
   @Nested

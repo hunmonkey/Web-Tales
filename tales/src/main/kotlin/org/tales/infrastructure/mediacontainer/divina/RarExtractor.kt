@@ -19,9 +19,15 @@ import org.tales.shelfview.infrastructure.archive.ensureArchiveEntrySize
 import org.tales.shelfview.infrastructure.archive.ensureArchiveImageDimension
 import org.tales.shelfview.infrastructure.archive.extractArchiveBytes
 import org.tales.shelfview.infrastructure.archive.withMetadataLimitedRar4
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.file.Path
+import kotlin.math.min
 
 private val logger = KotlinLogging.logger {}
+
+/** How much of an entry over the image ceiling is unpacked to find out what it is. */
+private const val DETECTION_PREFIX_BYTES = 64L * 1024
 
 @Service
 class RarExtractor(
@@ -45,6 +51,7 @@ class RarExtractor(
       entries
         .map { entry ->
           try {
+            if (entry.fullUnpackSize > archiveProperties.maxImageBytes) return@map analyzeOversizedEntry(rar, entry, budget)
             ensureEntryWithinLimits(entry.fullUnpackSize, entry.fullPackSize)
             val buffer = extractEntry(rar, entry, budget)
             val mediaType = buffer.inputStream().use { contentDetector.detectMediaType(it) }
@@ -123,6 +130,29 @@ class RarExtractor(
       throw e
     }
 
+  /**
+   * Same rule as ZIP (SV-1317): the image ceiling fails the archive only for an image. An entry
+   * over the ceiling is told apart by its first bytes, so a video beside the pictures is listed
+   * as a file that is not a page instead of rejecting the whole book.
+   */
+  private fun analyzeOversizedEntry(
+    rar: Archive,
+    entry: FileHeader,
+    budget: ArchiveReadBudget,
+  ): MediaContainerEntry {
+    val prefix = PrefixOutputStream(min(archiveProperties.maxImageBytes, DETECTION_PREFIX_BYTES).toInt())
+    budget.recordBytes(prefix.limit.toLong())
+    try {
+      rar.extractFile(entry, prefix)
+    } catch (e: Exception) {
+      // A full prefix means the stream stopped the extraction itself; anything else is a real failure.
+      if (prefix.size() < prefix.limit) throw e
+    }
+    val mediaType = prefix.toByteArray().inputStream().use { contentDetector.detectMediaType(it) }
+    if (contentDetector.isImage(mediaType)) ensureEntryWithinLimits(entry.fullUnpackSize, entry.fullPackSize)
+    return MediaContainerEntry(name = entry.fileName, mediaType = mediaType, fileSize = entry.fullUnpackSize)
+  }
+
   private fun ensureEntryWithinLimits(
     unpackedSize: Long,
     packedSize: Long,
@@ -136,5 +166,22 @@ class RarExtractor(
     if (contentDetector.isImage(mediaType)) {
       ensureArchiveImageDimension(imageAnalyzer.getDimension(bytes.inputStream()), archiveProperties)
     }
+  }
+}
+
+/** Keeps the first [limit] bytes written, then throws to stop whoever is still writing. */
+private class PrefixOutputStream(
+  val limit: Int,
+) : ByteArrayOutputStream() {
+  override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+
+  override fun write(
+    source: ByteArray,
+    offset: Int,
+    length: Int,
+  ) {
+    val taken = min(length, limit - size())
+    super.write(source, offset, taken)
+    if (taken < length) throw IOException("Prefix read")
   }
 }

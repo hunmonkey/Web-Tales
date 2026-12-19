@@ -35,6 +35,7 @@ import org.tales.infrastructure.configuration.TalesSettingsProvider
 import org.tales.infrastructure.hash.Hasher
 import org.tales.language.notEquals
 import org.tales.language.toIndexedMap
+import org.tales.shelfview.domain.persistence.ShelfViewBookStateRepository
 import org.tales.shelfview.domain.persistence.ShelfViewRemovedEntryRepository
 import java.nio.file.Paths
 import java.time.LocalDateTime
@@ -67,6 +68,7 @@ class LibraryContentLifecycle(
   private val eventPublisher: ApplicationEventPublisher,
   private val thumbnailSeriesRepository: ThumbnailSeriesRepository,
   private val removedEntryRepository: ShelfViewRemovedEntryRepository,
+  private val bookStateRepository: ShelfViewBookStateRepository,
 ) {
   fun scanRootFolder(
     library: Library,
@@ -372,6 +374,7 @@ class LibraryContentLifecycle(
    * - Media
    * - Read Progress
    * - Read Lists
+   * - ShelfView reader state
    * - Metadata. The metadata title will only be copied if locked. If not locked, the filename is used, but a refresh for Title will be requested.
    */
   private fun tryRestoreBooks(newBooks: List<Book>) {
@@ -434,6 +437,9 @@ class LibraryContentLifecycle(
                   ),
                 )
               }
+
+            // move ShelfView reader state (position, bookmarks, highlights, per-book settings)
+            bookStateRepository.moveBookState(match.id, bookToAdd.id)
 
             // delete soft-deleted book
             bookLifecycle.deleteOne(match)

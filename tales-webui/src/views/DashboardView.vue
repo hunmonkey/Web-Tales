@@ -98,6 +98,7 @@
               </router-link>
               <v-progress-linear
                 :value="resumePercentage(book)"
+                :aria-label="$t('common.read_progress')"
                 color="secondary"
                 height="4"
                 class="resume-card__progress"
@@ -264,6 +265,7 @@ import {getBookReadRouteFromMedia} from '@/functions/book-format'
 import {
   BookSearch,
   SearchConditionAllOfBook,
+  SearchConditionDeleted,
   SearchConditionAnyOfBook,
   SearchConditionAnyOfSeries,
   SearchConditionBook,
@@ -273,6 +275,7 @@ import {
   SearchConditionSeriesId,
   SearchOperatorAfter,
   SearchOperatorIs,
+  SearchOperatorIsFalse,
 } from '@/types/tales-search'
 import {
   CLIENT_SETTING,
@@ -645,7 +648,9 @@ export default Vue.extend({
     }, 5000),
     setupLoaders(libraryId: string) {
       const requestLibraries = this.getRequestLibraryId(libraryId)
-      const baseBookConditions = [] as SearchConditionBook[]
+      // A book removed from the library, or one whose file is gone, cannot be
+      // opened, so it is not offered here either.
+      const baseBookConditions = [new SearchConditionDeleted(new SearchOperatorIsFalse())] as SearchConditionBook[]
       if (requestLibraries)
         baseBookConditions.push(new SearchConditionAnyOfSeries(
           requestLibraries.map((it: string) => new SearchConditionLibraryId(new SearchOperatorIs(it))),

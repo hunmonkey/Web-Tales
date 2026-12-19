@@ -165,7 +165,7 @@
             <template v-if="$vuetify.breakpoint.smAndUp">
               <v-row class="align-center">
                 <v-col cols="auto">
-                  <v-btn color="primary"
+                  <v-btn color="accent"
                          small
                          :title="$t('browse_book.read_book')"
                          :to="{name: readRouteName, params: { bookId: bookId}, query: { context: context.origin, contextId: context.id}}"
@@ -183,7 +183,7 @@
                          :disabled="!canRead"
                   >
                     <v-icon left small>mdi-incognito</v-icon>
-                    {{ $t('common.read') }}
+                    {{ $t('browse_book.read_incognito') }}
                   </v-btn>
                 </v-col>
 
@@ -562,7 +562,14 @@ export default Vue.extend({
       if (event.bookId === this.bookId) this.loadBook(this.bookId)
     },
     async loadBook(bookId: string) {
-      this.book = await this.$talesBooks.getBook(bookId)
+      try {
+        this.book = await this.$talesBooks.getBook(bookId)
+      } catch (e) {
+        // A book that is gone, or was never there, left this page blank. A
+        // failed refresh of a book already on screen keeps what it shows.
+        if (this.book?.id !== bookId) await this.$router.replace({name: 'notfound', params: {pathMatch: this.$route.path}})
+        return
+      }
       // for the cases where we can't change the origin target route because we don't have the full BookDto
       if (this.book.oneshot) await this.$router.replace({
         name: 'browse-oneshot',

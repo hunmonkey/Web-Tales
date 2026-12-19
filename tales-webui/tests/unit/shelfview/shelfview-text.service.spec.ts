@@ -73,6 +73,17 @@ describe('ShelfViewTextService', () => {
     )
   })
 
+  it('names an unreadable encoding even though the server sends no reason', async () => {
+    // What production answers: a bare 400, the message withheld.
+    const get = jest.fn().mockRejectedValue({response: {status: 400, data: {}}})
+    const service = new ShelfViewTextService({get} as unknown as AxiosInstance)
+
+    await expect(service.getTextContent(manifest)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: expect.stringContaining('ENCODING'),
+    })
+  })
+
   it('maps text API failures to ShelfView errors', async () => {
     const get = jest.fn().mockRejectedValue({
       response: {

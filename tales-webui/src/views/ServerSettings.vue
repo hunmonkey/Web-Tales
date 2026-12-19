@@ -49,7 +49,7 @@
         <v-checkbox
           v-model="form.renewRememberMeKey"
           @change="$v.form.renewRememberMeKey.$touch()"
-          label="Regenerate the RememberMe key"
+          :label="$t('server_settings.label_renew_rememberme_key')"
           persistent-hint
           :hint="$t('server_settings.requires_restart')"
         />

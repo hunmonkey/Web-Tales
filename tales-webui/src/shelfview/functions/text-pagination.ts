@@ -12,6 +12,8 @@ export interface ShelfViewTextPageMetrics {
   lineHeight: number     // unitless multiplier
   marginX: number        // horizontal padding per side in px
   marginY: number        // vertical padding per side in px
+  marginBottom?: number  // bottom padding in px when it differs from the top
+  paragraphSpacing?: number // gap after each paragraph in em
 }
 
 // Average glyph advance relative to font size. ShelfView text is CJK-heavy where
@@ -28,7 +30,7 @@ export function shelfViewEstimateCharsPerPage(metrics: ShelfViewTextPageMetrics)
   const glyphWidth = metrics.fontSize * GLYPH_ADVANCE_RATIO
   if (lineHeightPx <= 0 || glyphWidth <= 0) return MIN_CHARS_PER_PAGE
 
-  const usableHeight = metrics.viewportHeight - metrics.marginY * 2
+  const usableHeight = metrics.viewportHeight - metrics.marginY - (metrics.marginBottom ?? metrics.marginY)
   const usableWidth = metrics.columnWidth - metrics.marginX * 2
   const linesPerPage = Math.floor(usableHeight / lineHeightPx)
   const charsPerLine = Math.floor(usableWidth / glyphWidth)
@@ -37,12 +39,29 @@ export function shelfViewEstimateCharsPerPage(metrics: ShelfViewTextPageMetrics)
   return Math.max(MIN_CHARS_PER_PAGE, Number.isFinite(estimate) ? estimate : 0)
 }
 
+// What one paragraph costs beyond its own characters, in characters: its last
+// line is half empty on average, and the gap under it is space no glyph fills.
+// Without this a page of short lines (dialogue) ran far past the screen, since
+// twenty paragraphs of ten characters were budgeted as two hundred characters.
+export function shelfViewEstimateParagraphOverhead(metrics: ShelfViewTextPageMetrics): number {
+  const lineHeightPx = metrics.fontSize * metrics.lineHeight
+  const glyphWidth = metrics.fontSize * GLYPH_ADVANCE_RATIO
+  if (lineHeightPx <= 0 || glyphWidth <= 0) return 0
+
+  const charsPerLine = Math.floor((metrics.columnWidth - metrics.marginX * 2) / glyphWidth)
+  const gapLines = ((metrics.paragraphSpacing ?? 0) * metrics.fontSize) / lineHeightPx
+  const overhead = Math.round(charsPerLine * (0.5 + gapLines))
+
+  return Number.isFinite(overhead) && overhead > 0 ? overhead : 0
+}
+
 // Build the first-paragraph index of each page. With a non-positive budget every
 // paragraph is its own page, which preserves the original one-paragraph-per-page
 // behaviour.
 export function shelfViewBuildTextPageStarts(
   paragraphLengths: number[],
   charsPerPage: number,
+  paragraphOverhead = 0,
 ): number[] {
   const count = paragraphLengths.length
   if (count === 0) return []
@@ -51,7 +70,7 @@ export function shelfViewBuildTextPageStarts(
   const starts = [0]
   let pageChars = 0
   for (let index = 0; index < count; index++) {
-    const length = Math.max(0, paragraphLengths[index])
+    const length = Math.max(0, paragraphLengths[index]) + paragraphOverhead
     const isPageStart = starts[starts.length - 1] === index
     if (!isPageStart && pageChars + length > charsPerPage) {
       starts.push(index)

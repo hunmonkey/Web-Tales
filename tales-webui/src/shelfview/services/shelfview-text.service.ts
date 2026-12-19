@@ -28,6 +28,13 @@ export default class ShelfViewTextService {
       return content
     } catch (e) {
       if (e instanceof ShelfViewApiError) throw e
+      // The server keeps its error text to itself (`include-message: never`),
+      // so the reason behind a failure never arrives. A 400 from this endpoint
+      // means the bytes could not be read in the encoding that was tried, and
+      // saying so is what lets the reader offer another encoding.
+      if (e?.response?.status === 400) {
+        throw new ShelfViewApiError('SHELFVIEW_TEXT_ENCODING_UNREADABLE', 'BAD_REQUEST', 400)
+      }
       throw toShelfViewApiError(e, 'An error occurred while trying to retrieve ShelfView text')
     }
   }

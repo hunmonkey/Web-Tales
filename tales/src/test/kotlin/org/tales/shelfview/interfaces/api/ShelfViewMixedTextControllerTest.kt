@@ -235,6 +235,24 @@ class ShelfViewMixedTextControllerTest(
       }
   }
 
+  @Test
+  @WithMockCustomUser(roles = [])
+  fun `given user without page streaming role when getting mixed text then returns forbidden`(
+    @TempDir dir: Path,
+  ) {
+    val textBytes = "Hidden".toByteArray(StandardCharsets.UTF_8)
+    val zip = dir.resolve("mixed.zip")
+    writeZip(zip, mapOf("chapter.txt" to textBytes))
+    val book = createBookWithMedia(zip)
+    val itemId = textItemId("chapter.txt", textBytes.size.toLong())
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/mixed/$itemId/text")
+      .andExpect {
+        status { isForbidden() }
+      }
+  }
+
   private fun createBookWithMedia(
     file: Path,
     mediaType: String = TalesMediaType.ZIP.type,

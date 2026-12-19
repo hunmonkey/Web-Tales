@@ -149,7 +149,7 @@
                          :disabled="!canRead"
                   >
                     <v-icon left small>mdi-incognito</v-icon>
-                    {{ $t('common.read') }}
+                    {{ $t('browse_book.read_incognito') }}
                   </v-btn>
                 </v-col>
 
@@ -619,6 +619,8 @@ export default Vue.extend({
     async loadSeries(seriesId: string) {
       this.$talesSeries.getOneSeries(seriesId)
         .then(v => this.series = v)
+        // Gone, or never there: say so instead of leaving the page blank.
+        .catch(() => this.$router.replace({name: 'notfound', params: {pathMatch: this.$route.path}}))
 
       // parse query params to get context and contextId
       if (this.$route.query.contextId && this.$route.query.context

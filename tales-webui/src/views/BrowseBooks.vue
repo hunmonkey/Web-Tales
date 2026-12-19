@@ -599,6 +599,10 @@ export default Vue.extend({
       if (this.filters.oneshot && this.filters.oneshot.length > 0) conditions.push(...this.filters.oneshot)
       if (this.filters.mediaProfile && this.filters.mediaProfile.length > 0) this.filtersMode?.mediaProfile?.allOf ? conditions.push(new SearchConditionAllOfBook(this.filters.mediaProfile)) : conditions.push(new SearchConditionAnyOfBook(this.filters.mediaProfile))
       if (this.filters.deleted && this.filters.deleted.length > 0) conditions.push(...this.filters.deleted)
+      // What was removed from the library, or has lost its file, stays out of
+      // the list until the "unavailable" filter asks for it (SV-1298 removes by
+      // soft delete, so without this a removed entry never left the screen).
+      else conditions.push(new SearchConditionDeleted(new SearchOperatorIsFalse()))
       if (this.filters.mediaProfile && this.filters.mediaProfile.length > 0) conditions.push(new SearchConditionAnyOfBook(this.filters.mediaProfile))
       if (this.filters.mediaStatus && this.filters.mediaStatus.length > 0) conditions.push(new SearchConditionAnyOfBook(this.filters.mediaStatus))
       authorRoles.forEach((role: string) => {

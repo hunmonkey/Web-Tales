@@ -73,7 +73,7 @@ describe('ShelfView bookshelf experience', () => {
     expect(shelfViewBookshelfBadge(media('DIVINA'), true)).toMatchObject({
       kind: 'FIXED_PAGE',
       icon: 'mdi-book-open-page-variant',
-      labelKey: 'shelfview_bookshelf.badge_label',
+      tooltipKey: 'shelfview_bookshelf.badge_fixed_page',
     })
   })
 

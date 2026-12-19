@@ -272,15 +272,17 @@ class ShelfViewZipMixedContentProvider(
     return normalized
   }
 
-  private fun normalizeNestedImageEntryName(name: String): String {
+  /**
+   * Null for an entry that is not a page: the stray files an archiver or OS leaves beside the
+   * images (Thumbs.db, a readme, macOS resource forks named like the image they belong to).
+   */
+  private fun normalizeNestedImageEntryName(name: String): String? {
     val normalized = normalizeArchiveEntryPath(name)
     if (isNestedArchive(normalized)) {
       throw ResponseStatusException(HttpStatus.BAD_REQUEST, "SHELFVIEW_ARCHIVE_NESTED_ARCHIVE")
     }
-    if (!isImageEntry(normalized)) {
-      throw ResponseStatusException(HttpStatus.BAD_REQUEST, "SHELFVIEW_NESTED_IMAGE_CHAPTER_UNSUPPORTED_ENTRY")
-    }
-    return normalized
+    val macResourceFork = normalized.startsWith("__MACOSX/") || normalized.substringAfterLast('/').startsWith("._")
+    return normalized.takeIf { isImageEntry(it) && !macResourceFork }
   }
 
   private fun normalizeArchiveEntryPath(name: String): String {
@@ -434,8 +436,8 @@ class ShelfViewZipMixedContentProvider(
     val entries =
       nestedZip
         .listEntries(budget)
-        .map { entry ->
-          val normalizedName = normalizeNestedImageEntryName(entry.name)
+        .mapNotNull { entry ->
+          val normalizedName = normalizeNestedImageEntryName(entry.name) ?: return@mapNotNull null
           if (!normalizedNames.add(normalizedName)) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "SHELFVIEW_ARCHIVE_DUPLICATE_ENTRY")
           }

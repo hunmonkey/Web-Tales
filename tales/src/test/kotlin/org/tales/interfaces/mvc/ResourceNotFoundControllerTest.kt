@@ -45,6 +45,27 @@ class ResourceNotFoundControllerTest(
 
   @Test
   @WithMockCustomUser
+  fun `when getting a page outside the API then hardening headers are set by the web layer`() {
+    // Only the handler mapping matters here, so the file does not have to exist.
+    mockMvc
+      .get("/css/missing.css")
+      .andExpect {
+        header { string("X-Content-Type-Options", "nosniff") }
+        header { string("X-Frame-Options", "SAMEORIGIN") }
+        header { string("Referrer-Policy", "same-origin") }
+      }
+
+    // API responses get theirs from the security filter chain, which sets no referrer policy.
+    mockMvc
+      .get("/api/v1/doesnotexist")
+      .andExpect {
+        header { string("X-Content-Type-Options", "nosniff") }
+        header { doesNotExist("Referrer-Policy") }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser
   fun `when getting an unknown endpoint then it is forwarded to index`() {
     mockMvc
       .get("/book/0DBTWY6S0KNX9")

@@ -48,7 +48,12 @@ import org.tales.domain.persistence.ThumbnailBookRepository
 import org.tales.infrastructure.hash.Hasher
 import org.tales.interfaces.api.persistence.SeriesDtoRepository
 import org.tales.language.toIndexedMap
+import org.tales.shelfview.domain.ShelfViewBookmark
+import org.tales.shelfview.domain.ShelfViewHighlight
+import org.tales.shelfview.domain.ShelfViewReaderPosition
+import org.tales.shelfview.domain.ShelfViewReaderPreference
 import org.tales.shelfview.domain.persistence.ShelfViewRemovedEntryRepository
+import org.tales.shelfview.infrastructure.jooq.ShelfViewReaderStateDao
 import org.tales.toScanResult
 import java.net.URL
 import java.nio.file.Path
@@ -77,6 +82,7 @@ class LibraryContentLifecycleTest(
   @Autowired private val seriesDtoRepository: SeriesDtoRepository,
   @Autowired private val thumbnailBookRepository: ThumbnailBookRepository,
   @Autowired private val removedEntryRepository: ShelfViewRemovedEntryRepository,
+  @Autowired private val readerStateDao: ShelfViewReaderStateDao,
 ) {
   @MockkBean
   private lateinit var mockScanner: FileSystemScanner
@@ -890,6 +896,46 @@ class LibraryContentLifecycleTest(
       }
 
       assertThat(readProgressRepository.findAll()).hasSize(1)
+    }
+
+    @Test
+    fun `given existing series when renaming 1 file and scanning then renamed book reader state is kept`() {
+      // given
+      val library = makeLibrary()
+      libraryRepository.insert(library)
+
+      val book = makeBook("book").copy(fileSize = 324)
+      val bookRenamed = makeBook("book3").copy(fileSize = 324)
+
+      every { mockScanner.scanRootFolder(any()) }
+        .returnsMany(
+          mapOf(makeSeries(name = "series") to listOf(book, makeBook("book2"))).toScanResult(),
+          mapOf(makeSeries(name = "series") to listOf(bookRenamed, makeBook("book2"))).toScanResult(),
+        )
+      libraryContentLifecycle.scanRootFolder(library) // creation
+
+      bookRepository.findByIdOrNull(book.id)?.let { bookRepository.update(it.copy(fileHash = "sameHash")) }
+      val fingerprint = "tales-file-hash:sameHash"
+      readerStateDao.savePosition(ShelfViewReaderPosition(user.id, book.id, "{}", 0.5F, fingerprint))
+      readerStateDao.saveBookmark(ShelfViewBookmark(user.id, book.id, "{}"))
+      readerStateDao.saveHighlight(ShelfViewHighlight(user.id, book.id, "{}", "{}", fingerprint, "yellow"))
+      readerStateDao.savePreference(ShelfViewReaderPreference(user.id, "BOOK", book.id, "TXT", "{}"))
+
+      every { mockHasher.computeHash(any<Path>()) } returns "sameHash"
+
+      // when
+      libraryContentLifecycle.scanRootFolder(library) // rename
+
+      // then
+      val renamed = bookRepository.findAll().single { it.name == "book3" }
+      assertThat(renamed.id).isNotEqualTo(book.id)
+      assertThat(readerStateDao.findPositionOrNull(renamed.id, user.id)?.contentFingerprint).isEqualTo(fingerprint)
+      assertThat(readerStateDao.findBookmarks(renamed.id, user.id)).hasSize(1)
+      assertThat(readerStateDao.findHighlights(renamed.id, user.id)).hasSize(1)
+      assertThat(readerStateDao.findPreferenceOrNull(user.id, "BOOK", renamed.id, "TXT")).isNotNull
+      assertThat(readerStateDao.findPreferenceOrNull(user.id, "BOOK", book.id, "TXT")).isNull()
+
+      readerStateDao.deletePreferencesByUserId(user.id)
     }
 
     @Test

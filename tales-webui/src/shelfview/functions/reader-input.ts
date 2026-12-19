@@ -101,6 +101,31 @@ export function shelfViewReaderKeyboardAction(
   }
 }
 
+/**
+ * In continuous scroll the vertical keys move the view, as they do on any long
+ * page; turning them into "next page" changed the page counter while the page
+ * on screen stayed where it was. The step is a fraction of the stage height.
+ */
+export function shelfViewContinuousScrollKeyStep(
+  key: string,
+  shiftKey = false,
+): number | undefined {
+  switch (key) {
+    case 'ArrowDown':
+      return 0.15
+    case 'ArrowUp':
+      return -0.15
+    case 'PageDown':
+      return 0.9
+    case 'PageUp':
+      return -0.9
+    case ' ':
+      return shiftKey ? -0.9 : 0.9
+    default:
+      return undefined
+  }
+}
+
 export function shelfViewTouchAction(
   start: ShelfViewTouchPoint,
   end: ShelfViewTouchPoint,
@@ -166,14 +191,28 @@ export function shelfViewTapAction(
   return leftTap ? 'PREVIOUS' : 'NEXT'
 }
 
-export function shelfViewShouldIgnoreShortcutTarget(target: EventTarget | null): boolean {
+// Widgets that use the arrow keys themselves. A Vuetify slider is a
+// `div[role=slider]`, so dragging line height with the keyboard also turned
+// the page behind the panel.
+const KEY_DRIVEN_ROLES = ['slider', 'spinbutton', 'textbox', 'combobox', 'listbox', 'option', 'menuitem', 'menuitemradio', 'tab']
+
+export function shelfViewShouldIgnoreShortcutTarget(
+  target: EventTarget | null,
+  key?: string,
+): boolean {
   if (!target || !(target instanceof HTMLElement)) return false
 
   const tagName = target.tagName.toLowerCase()
+  const role = target.getAttribute('role') ?? ''
+  // Space and Enter already press the focused button; handling them as a
+  // shortcut too turned the page twice after clicking "next".
+  if ((key === ' ' || key === 'Enter') && (tagName === 'button' || tagName === 'a' || tagName === 'summary' || role === 'button')) return true
+
   return target.isContentEditable ||
     target.contentEditable === 'true' ||
     target.getAttribute('contenteditable') === 'true' ||
     tagName === 'input' ||
     tagName === 'textarea' ||
-    tagName === 'select'
+    tagName === 'select' ||
+    KEY_DRIVEN_ROLES.includes(role)
 }

@@ -91,6 +91,7 @@ class ShelfViewImageDirectoryPageControllerTest(
           header { string(HttpHeaders.CONTENT_TYPE, "image/jpeg") }
           header { exists(HttpHeaders.LAST_MODIFIED) }
           header { string(HttpHeaders.CACHE_CONTROL, "max-age=86400, private") }
+          header { string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox") }
           content { bytes(imageBytes) }
         }.andReturn()
 
@@ -168,6 +169,21 @@ class ShelfViewImageDirectoryPageControllerTest(
   @Test
   @WithMockCustomUser(sharedAllLibraries = false, sharedLibraries = ["other"])
   fun `given user without library access when getting image directory page then returns forbidden`(
+    @TempDir dir: Path,
+  ) {
+    Files.write(dir.resolve("001.jpg"), jpegBytes())
+    val book = createImageDirectoryBook(dir)
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/image-directory/pages/1")
+      .andExpect {
+        status { isForbidden() }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser(roles = [])
+  fun `given user without page streaming role when getting image directory page then returns forbidden`(
     @TempDir dir: Path,
   ) {
     Files.write(dir.resolve("001.jpg"), jpegBytes())

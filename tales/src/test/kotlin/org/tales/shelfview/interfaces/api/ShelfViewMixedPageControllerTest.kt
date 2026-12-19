@@ -105,6 +105,7 @@ class ShelfViewMixedPageControllerTest(
       .andExpect {
         status { isOk() }
         header { string(HttpHeaders.CONTENT_TYPE, "image/jpeg") }
+        header { string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox") }
         content { bytes(imageBytes) }
       }
   }
@@ -342,6 +343,41 @@ class ShelfViewMixedPageControllerTest(
 
   @Test
   @WithMockCustomUser
+  fun `given mixed zip nested cbz with stray non image files when getting page then serves only the images`(
+    @TempDir dir: Path,
+  ) {
+    val imageBytes = pngBytes(color = Color.BLUE)
+    val chapterBytes =
+      zipBytes(
+        mapOf(
+          "001.png" to imageBytes,
+          "Thumbs.db" to byteArrayOf(1, 2, 3),
+          "notes.txt" to "not an image".toByteArray(StandardCharsets.UTF_8),
+          "__MACOSX/._001.png" to byteArrayOf(0, 5, 22, 7),
+        ),
+      )
+    val zip = dir.resolve("mixed-nested-stray.zip")
+    writeZip(zip, mapOf("ch01.cbz" to chapterBytes))
+    val book = createBookWithMedia(zip)
+    val itemId = mixedItemId("ch01.cbz", chapterBytes.size.toLong())
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/mixed/$itemId/pages/1")
+      .andExpect {
+        status { isOk() }
+        header { string(HttpHeaders.CONTENT_TYPE, "image/png") }
+        content { bytes(imageBytes) }
+      }
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/mixed/$itemId/pages/2")
+      .andExpect {
+        status { isBadRequest() }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser
   fun `given mixed zip image page number over one when getting page then returns bad request`(
     @TempDir dir: Path,
   ) {
@@ -472,6 +508,24 @@ class ShelfViewMixedPageControllerTest(
   @Test
   @WithMockCustomUser(sharedAllLibraries = false, sharedLibraries = ["other"])
   fun `given user without library access when getting mixed page then returns forbidden`(
+    @TempDir dir: Path,
+  ) {
+    val imageBytes = jpegBytes()
+    val zip = dir.resolve("mixed.zip")
+    writeZip(zip, mapOf("001.jpg" to imageBytes))
+    val book = createBookWithMedia(zip)
+    val itemId = mixedItemId("001.jpg", imageBytes.size.toLong())
+
+    mockMvc
+      .get("/api/shelfview/v1/books/${book.id}/mixed/$itemId/pages/1")
+      .andExpect {
+        status { isForbidden() }
+      }
+  }
+
+  @Test
+  @WithMockCustomUser(roles = [])
+  fun `given user without page streaming role when getting mixed page then returns forbidden`(
     @TempDir dir: Path,
   ) {
     val imageBytes = jpegBytes()

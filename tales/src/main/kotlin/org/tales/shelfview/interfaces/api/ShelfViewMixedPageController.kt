@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -23,6 +24,7 @@ import org.tales.infrastructure.mediacontainer.ContentDetector
 import org.tales.infrastructure.security.TalesPrincipal
 import org.tales.infrastructure.web.getMediaTypeOrDefault
 import org.tales.interfaces.api.ContentRestrictionChecker
+import org.tales.interfaces.api.PAGE_CONTENT_SECURITY_POLICY
 import org.tales.interfaces.api.getBookLastModified
 import org.tales.interfaces.api.persistence.BookDtoRepository
 import org.tales.interfaces.api.setImageLastModified
@@ -45,6 +47,7 @@ class ShelfViewMixedPageController(
     value = ["books/{bookId}/mixed/{itemId}/pages/{pageNumber}"],
     produces = [MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_GIF_VALUE, "image/webp"],
   )
+  @PreAuthorize("hasRole('PAGE_STREAMING')")
   fun getMixedPage(
     @AuthenticationPrincipal principal: TalesPrincipal,
     request: ServletWebRequest,
@@ -89,6 +92,7 @@ class ShelfViewMixedPageController(
               .builder("inline")
               .filename("$baseName-${page.pageNumber}$extension", StandardCharsets.UTF_8)
               .build()
+          set("Content-Security-Policy", PAGE_CONTENT_SECURITY_POLICY)
         },
       ).contentType(getMediaTypeOrDefault(page.mediaType))
       .setImageLastModified(media)

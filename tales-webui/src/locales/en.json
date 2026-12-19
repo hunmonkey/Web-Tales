@@ -172,7 +172,6 @@
     "tooltip_incognito": "Read progress will not be saved"
   },
   "shelfview_bookshelf": {
-    "badge_label": "Tales",
     "badge_fixed_page": "Opens with the Tales page reader",
     "badge_pdf": "Opens with the Tales PDF page reader",
     "badge_text": "Opens with the Tales text reader",
@@ -230,8 +229,9 @@
     "end_of_book_title": "End of book",
     "end_of_book_message": "You've reached the end of this book.",
     "read_next_book": "Read next volume",
-    "finish_book": "Finish",
-    "exit_reader": "Exit",
+    "finish_book": "Mark as finished",
+    "exit_reader": "Back to the list",
+    "end_of_book_stay": "Stay on this page",
     "no_next_book": "This is the last volume.",
     "search": "Search text",
     "search_previous": "Previous search result",
@@ -259,6 +259,7 @@
     "dictionary_provider_web": "Web lookup",
     "dictionary_search_web": "Search web dictionary",
     "page_jump": "Page number",
+    "page_scrub": "Drag to move through pages",
     "page_n": "Page {n}",
     "shortcut_keys_move": "Arrow Left / Arrow Right",
     "shortcut_keys_page": "Page Up / Page Down",
@@ -458,6 +459,9 @@
     "manual_ordering": "manual ordering"
   },
   "browse_series": {
+    "read_continue": "Continue reading",
+    "read_first": "Read from the first volume",
+    "read_next": "Read the next volume",
     "earliest_year_from_release_dates": "This is the earliest year from the release dates from all books in the series",
     "remove_from_collection": "Remove series from collection",
     "series_no_summary": "This series has no summary, so we picked one for you!",
@@ -559,7 +563,9 @@
     "tags": "Tags",
     "txt": "Text",
     "ui": "User Interface",
+    "read_progress": "Reading progress",
     "unavailable": "Unavailable",
+    "unread_count": "{count} unread",
     "unlock_all": "Unlock all",
     "url": "URL",
     "use_filter_panel_to_change_filter": "Use the filter panel to change the active filter",
@@ -1287,6 +1293,10 @@
     "logout": "Log Out",
     "open_menu": "Open menu"
   },
+  "home_empty": {
+    "title": "Choose a library to read",
+    "subtitle_no_library": "There is no library to open yet. Add one from the side menu, or ask an administrator."
+  },
   "no_libraries_pinned": {
     "title": "No pinned libraries",
     "subtitle": "You can pin a library from the 3-dots menu"
@@ -1348,6 +1358,7 @@
     "label_delete_empty_collections": "Delete empty collections after scan",
     "label_delete_empty_readlists": "Delete empty read lists after scan",
     "label_rememberme_duration": "Remember me duration (in days)",
+    "label_renew_rememberme_key": "Regenerate the RememberMe key",
     "label_server_context_path": "Base URL",
     "label_server_port": "Server Port",
     "label_task_pool_size": "Task threads",

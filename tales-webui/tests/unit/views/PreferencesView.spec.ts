@@ -36,6 +36,17 @@ describe('PreferencesView users tab', () => {
     expect((wrapper.vm as any).tab).toBe(0)
   })
 
+  it('reopens the tab named in the address and writes a tab change back to it', async () => {
+    const replace = jest.fn().mockResolvedValue(undefined)
+    const wrapper = mountPreferences({admin: true, query: {tab: 'server'}, replace})
+    expect((wrapper.vm as any).tab).toBe(2)
+
+    ;(wrapper.vm as any).tab = 1
+    await wrapper.vm.$nextTick()
+
+    expect(replace).toHaveBeenCalledWith({query: {tab: 'account'}})
+  })
+
   it('starts on the first tab without a tab query', () => {
     const wrapper = mountPreferences({admin: true})
     expect((wrapper.vm as any).tab).toBe(0)
@@ -89,6 +100,7 @@ function mountPreferences(options: {
   routeName?: string,
   dispatch?: jest.Mock,
   librarySort?: string,
+  replace?: jest.Mock,
 }) {
   return shallowMount(PreferencesView, {
     mocks: {
@@ -101,6 +113,7 @@ function mountPreferences(options: {
         dispatch: options.dispatch ?? jest.fn().mockResolvedValue(undefined),
       },
       $route: {name: options.routeName ?? 'preferences', query: options.query ?? {}},
+      $router: {replace: options.replace ?? jest.fn().mockResolvedValue(undefined)},
       $t: (key: string) => key,
       $i18n: {
         locale: 'en',

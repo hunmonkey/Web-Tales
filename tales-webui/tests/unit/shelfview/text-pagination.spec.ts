@@ -1,6 +1,7 @@
 import {
   shelfViewBuildTextPageStarts,
   shelfViewEstimateCharsPerPage,
+  shelfViewEstimateParagraphOverhead,
   shelfViewPageIndexForParagraph,
 } from '@/shelfview/functions/text-pagination'
 
@@ -44,6 +45,27 @@ describe('ShelfView text pagination', () => {
     })
   })
 
+  describe('paragraph overhead', () => {
+    it('charges each paragraph for its short last line and the gap under it', () => {
+      // 46 chars a line; half a line plus 27px of 35px.
+      expect(shelfViewEstimateParagraphOverhead({
+        columnWidth: 1000,
+        viewportHeight: 900,
+        fontSize: 20,
+        lineHeight: 1.75,
+        marginX: 56,
+        marginY: 42,
+        paragraphSpacing: 1.35,
+      })).toBe(58)
+    })
+
+    it('puts fewer short paragraphs on a page than their characters alone would', () => {
+      const dialogue = new Array(40).fill(10)
+      expect(shelfViewBuildTextPageStarts(dialogue, 400)).toEqual([0])
+      expect(shelfViewBuildTextPageStarts(dialogue, 400, 58)).toEqual([0, 5, 10, 15, 20, 25, 30, 35])
+    })
+  })
+
   describe('shelfViewEstimateCharsPerPage', () => {
     const wide = {
       columnWidth: 1000,
@@ -57,6 +79,11 @@ describe('ShelfView text pagination', () => {
     it('estimates a realistic budget for a normal viewport', () => {
       // 23 lines * 46 chars in the reference calculation.
       expect(shelfViewEstimateCharsPerPage(wide)).toBe(1058)
+    })
+
+    it('counts a bottom padding that is taller than the top one', () => {
+      // 816px leaves 23 lines, 802px leaves 22.
+      expect(shelfViewEstimateCharsPerPage({...wide, marginBottom: 56})).toBe(1012)
     })
 
     it('grows with the viewport and shrinks with larger fonts', () => {

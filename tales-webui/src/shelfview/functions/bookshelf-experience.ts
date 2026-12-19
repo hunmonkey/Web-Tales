@@ -10,7 +10,6 @@ export type ShelfViewBookshelfBadgeKind = 'FIXED_PAGE' | 'TEXT' | 'PDF' | 'IMAGE
 export interface ShelfViewBookshelfBadge {
   kind: ShelfViewBookshelfBadgeKind,
   icon: string,
-  labelKey: string,
   tooltipKey: string,
 }
 
@@ -22,38 +21,30 @@ export interface ShelfViewSeriesContinuation {
   to: RawLocation,
 }
 
-const BADGE_BASE = {
-  labelKey: 'shelfview_bookshelf.badge_label',
-}
-
 export function shelfViewBookshelfBadge(media: MediaDto, readerEnabled = isShelfViewReaderEnabled()): ShelfViewBookshelfBadge | undefined {
   if (!readerEnabled || media.status !== 'READY') return undefined
 
   switch (media.mediaProfile.toLowerCase()) {
     case 'divina':
       return {
-        ...BADGE_BASE,
         kind: 'FIXED_PAGE',
         icon: 'mdi-book-open-page-variant',
         tooltipKey: 'shelfview_bookshelf.badge_fixed_page',
       }
     case 'pdf':
       return {
-        ...BADGE_BASE,
         kind: 'PDF',
         icon: 'mdi-file-pdf-box',
         tooltipKey: 'shelfview_bookshelf.badge_pdf',
       }
     case 'txt':
       return {
-        ...BADGE_BASE,
         kind: 'TEXT',
         icon: 'mdi-format-text',
         tooltipKey: 'shelfview_bookshelf.badge_text',
       }
     case 'image_directory':
       return {
-        ...BADGE_BASE,
         kind: 'IMAGE_DIRECTORY',
         icon: 'mdi-folder-image',
         tooltipKey: 'shelfview_bookshelf.badge_image_directory',

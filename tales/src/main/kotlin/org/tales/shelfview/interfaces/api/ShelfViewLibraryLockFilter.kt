@@ -25,11 +25,9 @@ import org.tales.infrastructure.security.TalesPrincipal
 class ShelfViewLibraryLockFilter(
   private val lockService: ShelfViewLibraryLockService,
 ) : OncePerRequestFilter() {
-  override fun shouldNotFilter(request: HttpServletRequest): Boolean {
-    val path = request.requestURI
-    return !(path.startsWith("/api") || path.startsWith("/opds") || path.startsWith("/sse"))
-  }
-
+  // No path shortcut here on purpose: the request URI is rewritten by proxy
+  // prefix headers and can be percent-encoded, so matching on it let disguised
+  // requests skip the lock. Requests without a principal pass straight through.
   override fun doFilterInternal(
     request: HttpServletRequest,
     response: HttpServletResponse,

@@ -154,6 +154,9 @@ function selectImageEntries(entries: ShelfViewLocalArchiveEntry[]): ShelfViewLoc
 
     const path = normalizeShelfViewLocalArchivePath(entry.filename)
     if (!path) continue
+    // A ZIP made on a Mac carries a `__MACOSX/._page.jpg` twin for every page.
+    // It has an image name and no image in it, so each one was a broken page.
+    if (/(^|\/)(__MACOSX\/|\._)/.test(path)) continue
 
     const mimeType = shelfViewLocalArchiveImageMimeType(path)
     if (!mimeType) continue

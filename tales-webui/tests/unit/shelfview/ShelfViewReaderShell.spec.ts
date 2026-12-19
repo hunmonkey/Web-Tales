@@ -336,6 +336,9 @@ describe('ShelfViewReaderShell', () => {
   afterEach(() => {
     mountedWrappers.splice(0).forEach(wrapper => wrapper.destroy())
     jest.useRealTimers()
+    // The page strip is remembered per browser, so one test opening it would
+    // open it for every test after.
+    window.localStorage.removeItem('shelfview.reader.thumbnail-strip')
     process.env.VUE_APP_SHELFVIEW_READER = originalReaderFlag
     mockScreenfull.isEnabled = false
     mockScreenfull.isFullscreen = false
@@ -767,7 +770,8 @@ describe('ShelfViewReaderShell', () => {
     }))
     expect(wrapper.find('[data-testid="shelfview-reader-text"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="shelfview-reader-text-paragraph"]').text()).toBe('ZIP text opening')
-    expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('1 / 2')
+    // File 1 of 2 in the archive, page 1 of 2 inside that file.
+    expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('1 / 2 · 1 / 2')
 
     await wrapper.find('[data-testid="shelfview-reader-next"]').trigger('click')
     await flushPromises()
@@ -783,6 +787,8 @@ describe('ShelfViewReaderShell', () => {
     const page = wrapper.find('[data-testid="shelfview-reader-page"]')
     expect(page.exists()).toBe(true)
     expect(page.attributes('src')).toBe('http://api.test/api/shelfview/v1/books/book-1/mixed/image-item/pages/0?zero_based=true&v=tales-file-state%3Amixed-book%3Aimage-item')
+    // A one-page file would read "1 / 1" for every picture, so its place in the archive stands alone.
+    expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('2 / 2')
 
     await (wrapper.vm as any).flushPositionSave()
     await Vue.nextTick()
@@ -2536,6 +2542,142 @@ describe('ShelfViewReaderShell', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({block: 'start', inline: 'nearest'})
   })
 
+  it('moves through the book by dragging the page slider', async () => {
+    const wrapper = mountShell({getManifest: jest.fn().mockResolvedValue({...manifest, pageCount: 3})})
+
+    await flushPromises()
+    await Vue.nextTick()
+    ;(wrapper.vm as any).overflowMenuOpen = true
+    await Vue.nextTick()
+
+    const scrub = wrapper.find('[data-testid="shelfview-reader-page-scrub"]')
+    expect(scrub.attributes('max')).toBe('3')
+    ;(scrub.element as HTMLInputElement).value = '3'
+    await scrub.trigger('input')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('3 / 3')
+  })
+
+  it('remembers the page strip for the next book', async () => {
+    const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 3})
+    const first = mountShell({getManifest})
+
+    await flushPromises()
+    await Vue.nextTick()
+    expect(first.find('[data-testid="shelfview-reader-thumbnail-strip"]').exists()).toBe(false)
+
+    ;(first.vm as any).toggleThumbnailStrip()
+    await Vue.nextTick()
+    expect(first.find('[data-testid="shelfview-reader-thumbnail-strip"]').exists()).toBe(true)
+    expect(first.findAll('.shelfview-reader-shell__thumbnail-number').wrappers.map(x => x.text())).toEqual(['1', '2', '3'])
+
+    const second = mountShell({getManifest})
+    await flushPromises()
+    await Vue.nextTick()
+
+    expect(second.find('[data-testid="shelfview-reader-thumbnail-strip"]').exists()).toBe(true)
+  })
+
+  it('scrolls to the saved page when a book reopens in continuous scroll', async () => {
+    const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 5})
+    const scrollIntoView = jest.fn()
+    const original = (HTMLElement.prototype as any).scrollIntoView
+    ;(HTMLElement.prototype as any).scrollIntoView = scrollIntoView
+
+    try {
+      const wrapper = mountShell({
+        getManifest,
+        shelfViewState: {
+          getPosition: jest.fn().mockResolvedValue({
+            bookId: 'book-1',
+            locator: pageLocator(3),
+            progression: 0.8,
+            contentFingerprint: manifest.contentFingerprint,
+            updatedAt: '2026-06-18T00:00:00Z',
+          }),
+          getPreference: jest.fn().mockResolvedValue(continuousScrollPreference()),
+        },
+      })
+
+      await flushPromises()
+      await Vue.nextTick()
+      await Vue.nextTick()
+
+      expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('4 / 5')
+      expect(scrollIntoView).toHaveBeenCalledWith({block: 'start', inline: 'nearest'})
+      expect((scrollIntoView.mock.instances[0] as unknown as HTMLElement).getAttribute('data-page-index')).toBe('3')
+    } finally {
+      ;(HTMLElement.prototype as any).scrollIntoView = original
+    }
+  })
+
+  it('scrolls the stage with the vertical keys in continuous scroll', async () => {
+    const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 3})
+    const wrapper = mountShell({
+      getManifest,
+      shelfViewState: {getPreference: jest.fn().mockResolvedValue(continuousScrollPreference())},
+    })
+
+    await flushPromises()
+    await Vue.nextTick()
+
+    const stage = wrapper.find('[data-testid="shelfview-reader-stage"]').element as HTMLElement
+    Object.defineProperty(stage, 'clientHeight', {value: 1000, configurable: true})
+    Object.defineProperty(stage, 'scrollHeight', {value: 5000, configurable: true})
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'PageDown'}))
+    await flushPromises()
+
+    expect(stage.scrollTop).toBe(900)
+    expect(wrapper.find('[data-testid="shelfview-reader-page-counter"]').text()).toBe('1 / 3')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp'}))
+    await flushPromises()
+
+    expect(stage.scrollTop).toBe(750)
+  })
+
+  it('does not save a position it could not load until the reader moves', async () => {
+    const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 4})
+    const savePosition = jest.fn().mockResolvedValue({})
+    const wrapper = mountShell({
+      getManifest,
+      shelfViewState: {
+        getPosition: jest.fn().mockRejectedValue(new Error('network')),
+        savePosition,
+      },
+    })
+
+    await flushPromises()
+    await Vue.nextTick()
+
+    await (wrapper.vm as any).flushPositionSave()
+    expect(savePosition).not.toHaveBeenCalled()
+
+    await wrapper.find('[data-testid="shelfview-reader-next"]').trigger('click')
+    await flushPromises()
+    await (wrapper.vm as any).flushPositionSave()
+
+    expect(savePosition).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves paging and settings to the dock on a narrow screen', async () => {
+    const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 3})
+    const wrapper = mountShell({getManifest, smAndDown: true})
+
+    await flushPromises()
+    await Vue.nextTick()
+
+    expect(wrapper.find('[data-testid="shelfview-reader-previous"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="shelfview-reader-next"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="shelfview-reader-more-toggle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="shelfview-reader-fit-toggle"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="shelfview-reader-dock-previous"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="shelfview-reader-dock-next"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="shelfview-reader-dock-settings"]').exists()).toBe(true)
+  })
+
   it('moves pages with keyboard shortcuts and preserves editable target input', async () => {
     const getManifest = jest.fn().mockResolvedValue({...manifest, pageCount: 3})
     const wrapper = mountShell({getManifest})
@@ -3755,6 +3897,45 @@ describe('ShelfViewReaderShell', () => {
     expect(wrapper.findAll('[data-testid="shelfview-reader-page"]').length).toBe(2)
   })
 
+  it('turns a whole spread inside an image item of a mixed archive', async () => {
+    const pictures = {
+      ...mixedManifest.items![1],
+      itemId: 'pictures',
+      index: 0,
+      pageCount: 5,
+      pages: {endpointTemplate: '/api/shelfview/v1/books/book-1/mixed/pictures/pages/{page}?zero_based=true'},
+    }
+    const getManifest = jest.fn().mockResolvedValue({
+      ...mixedManifest,
+      pageCount: 6,
+      items: [pictures, {...mixedManifest.items![1], index: 1}],
+    })
+    const wrapper = mountShell({getManifest})
+    const vm = wrapper.vm as any
+
+    await flushPromises()
+    await Vue.nextTick()
+    await wrapper.setData({readerLayout: 'DOUBLE_PAGE'})
+
+    await vm.nextPage()
+    expect(vm.currentPageIndex).toBe(2)
+    await vm.nextPage()
+    expect(vm.currentPageIndex).toBe(4)
+
+    // The last spread is a single page; one more press leaves the item.
+    await vm.nextPage()
+    await flushPromises()
+    expect(vm.currentLocator.itemIndex).toBe(1)
+
+    await vm.previousPage()
+    await flushPromises()
+    expect(vm.currentLocator.itemIndex).toBe(0)
+    expect(vm.currentPageIndex).toBe(4)
+
+    await vm.previousPage()
+    expect(vm.currentPageIndex).toBe(2)
+  })
+
   it('clears a failed page image state when moving between mixed content items', async () => {
     const getManifest = jest.fn().mockResolvedValue(mixedManifest)
     const getTextContent = jest.fn().mockResolvedValue(mixedTextContent)
@@ -3923,6 +4104,30 @@ describe('ShelfViewReaderShell', () => {
     expect(next).toHaveBeenCalled()
   })
 })
+
+function continuousScrollPreference() {
+  return {
+    scopeType: 'BOOK',
+    scopeId: 'book-1',
+    format: 'FIXED_PAGE_SEQUENCE',
+    effectiveSettings: {
+      layout: 'CONTINUOUS_SCROLL',
+      readingDirection: 'LTR',
+      pageFit: 'SCREEN',
+      imageFilterPreset: 'ORIGINAL',
+      fixedPageRotation: 0,
+      fixedPageCoverSingle: false,
+      fixedPageScale: 100,
+      fixedPageGap: 12,
+      fixedPageMargin: 16,
+      fixedPageBackground: 'DARK',
+      fixedPageBrightness: 1,
+      fixedPageContrast: 1,
+      textBrightness: 1,
+    },
+    sources: [],
+  }
+}
 
 function mountShell({
   getManifest,

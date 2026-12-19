@@ -24,6 +24,7 @@ import org.tales.domain.service.LibraryLifecycle
 import org.tales.infrastructure.security.TalesPrincipal
 import org.tales.interfaces.api.rest.WithMockCustomUser
 import org.tales.shelfview.domain.persistence.ShelfViewLibraryAccessRepository
+import java.net.URI
 
 private const val ADMIN_ID = "shelfview-lock-admin"
 private const val LIMITED_ID = "shelfview-lock-limited"
@@ -127,6 +128,37 @@ class ShelfViewLibraryLockControllerTest(
           jsonPath("$[0].libraryId") { value(libraryLocked.id) }
           jsonPath("$[0].name") { value("Locked") }
           jsonPath("$[0].unlocked") { value(false) }
+        }
+    } finally {
+      accessRepository.deletePin(libraryLocked.id)
+    }
+  }
+
+  @Test
+  @WithMockCustomUser(id = ADMIN_ID, roles = ["ADMIN"])
+  fun `given a PIN when the request path is disguised then the library stays hidden`() {
+    setPin(libraryLocked.id, "1234")
+    try {
+      // A proxy prefix header rewrites the request URI the lock used to match on.
+      mockMvc
+        .get("/api/v1/libraries") { header("X-Forwarded-Prefix", "/x") }
+        .andExpect {
+          status { isOk() }
+          jsonPath("$[?(@.id == '${libraryLocked.id}')]") { isEmpty() }
+          jsonPath("$[?(@.id == '${libraryOpen.id}')]") { isNotEmpty() }
+        }
+
+      mockMvc
+        .get("/api/v1/libraries/${libraryLocked.id}") { header("X-Forwarded-Prefix", "/x") }
+        .andExpect { status { isForbidden() } }
+
+      // A percent-encoded letter still routes to the same controller.
+      mockMvc
+        .get(URI("/%61pi/v1/libraries"))
+        .andExpect {
+          status { isOk() }
+          jsonPath("$[?(@.id == '${libraryLocked.id}')]") { isEmpty() }
+          jsonPath("$[?(@.id == '${libraryOpen.id}')]") { isNotEmpty() }
         }
     } finally {
       accessRepository.deletePin(libraryLocked.id)

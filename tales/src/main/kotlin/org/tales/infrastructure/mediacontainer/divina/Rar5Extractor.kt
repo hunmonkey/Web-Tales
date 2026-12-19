@@ -22,6 +22,7 @@ import org.tales.shelfview.infrastructure.archive.ShelfViewArchiveProperties
 import org.tales.shelfview.infrastructure.archive.ensureArchiveEntrySize
 import org.tales.shelfview.infrastructure.archive.ensureArchiveImageDimension
 import org.tales.shelfview.infrastructure.archive.readArchiveBytes
+import org.tales.shelfview.infrastructure.archive.withArchiveBudget
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -69,7 +70,19 @@ class Rar5Extractor(
         val mediaEntry =
           try {
             val declaredSize = requiredEntrySize(entry.size)
-            ensureArchiveEntrySize(declaredSize, archiveProperties.maxImageBytes, "SHELFVIEW_ARCHIVE_ENTRY_TOO_LARGE")
+            if (declaredSize > archiveProperties.maxImageBytes) {
+              // Same rule as ZIP (SV-1317): the image ceiling fails the archive only for an image.
+              // Only the header is read, so a video beside the pictures is listed as a file that
+              // is not a page instead of rejecting the whole book.
+              val mediaType =
+                rar.inputStream
+                  .withArchiveBudget(budget)
+                  .buffered()
+                  .use { contentDetector.detectMediaType(it) }
+              if (contentDetector.isImage(mediaType)) throw ArchiveLimitExceededException("SHELFVIEW_ARCHIVE_ENTRY_TOO_LARGE")
+              entries += MediaContainerEntry(name = entry.name, mediaType = mediaType, fileSize = entry.size)
+              continue
+            }
             val buffer =
               rar.inputStream.use {
                 it.readArchiveBytes(archiveProperties.maxImageBytes, "SHELFVIEW_ARCHIVE_ENTRY_TOO_LARGE", declaredSize, budget)
@@ -140,8 +153,11 @@ class Rar5Extractor(
         if (entry.name.endsWith('/')) continue
 
         val declaredSize = requiredEntrySize(entry.size)
+        // Only the entry being read has to fit the image ceiling: a larger file that is not a
+        // page (see getEntries) must not make every page of the book unreadable.
+        if (entry.name != entryName) continue
         ensureArchiveEntrySize(declaredSize, archiveProperties.maxImageBytes, "SHELFVIEW_ARCHIVE_ENTRY_TOO_LARGE")
-        if (entry.name == entryName) selectedSize = declaredSize
+        selectedSize = declaredSize
       }
       selectedSize ?: throw EntryNotFoundException("Archive entry does not exist")
     }

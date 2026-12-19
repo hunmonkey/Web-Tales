@@ -55,6 +55,23 @@ describe('local archive opening', () => {
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:page-2')
   })
 
+  it('skips the resource-fork twins a Mac adds beside every page', async () => {
+    const book = await openShelfViewLocalArchiveFile(file('Mac.zip'), {
+      openSource: async () => ({
+        entries: [
+          imageEntry('pages/page-1.jpg', 10),
+          imageEntry('__MACOSX/pages/._page-1.jpg', 10),
+          imageEntry('pages/._page-1.jpg', 10),
+        ],
+        close: jest.fn().mockResolvedValue(undefined),
+      }),
+      createObjectUrl: () => 'blob:page',
+      revokeObjectUrl: jest.fn(),
+    })
+
+    expect(book.pages.map(page => page.name)).toEqual(['pages/page-1.jpg'])
+  })
+
   it('rejects archives with too many entries before extracting images', async () => {
     const entries = Array.from(
       {length: SHELFVIEW_LOCAL_ARCHIVE_MAX_ENTRIES + 1},

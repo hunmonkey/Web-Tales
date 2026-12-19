@@ -1975,3 +1975,160 @@ found these groups:
   directory record: truncated copies or downloads. Not fixable in code;
   re-copy the files.
 - Unsupported formats: 7z inside ZIP (4 books), EGG (1 book).
+
+## Audit and usability fix pass, 2026-12-19
+
+Owner request: fix everything from the two read-only reports of this session
+(defects and room for improvement; design, features and ease of use). Items
+that need an owner decision or are forbidden without approval are listed at
+the end instead of changed. Nothing here touches the database schema.
+
+Group 1 - access and server hardening:
+
+- [x] SV-1318 The PIN lock filter decided by request path whether to run, and
+  the path can be rewritten (`X-Forwarded-Prefix`) or percent-encoded
+  (`/%61pi/...`), so a disguised request listed a locked library. The path
+  shortcut is gone; requests without a principal still pass through. This also
+  closes the earlier note that a servlet context path switched the lock off.
+- [x] SV-1319 Page and resource responses carried no content policy, so an
+  HTML or SVG entry inside an archive could run script on the Tales origin.
+  They now send `default-src 'none'; style-src 'unsafe-inline'; sandbox`.
+  Non-API responses also get `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`.
+  Consequence: Tales can no longer be framed by another origin (a homelab
+  dashboard on a different host name, for example).
+- [x] SV-1320 Thumbnail-by-id endpoints looked the thumbnail up by its own id
+  only, so a thumbnail of a book the user may not see could be fetched through
+  the URL of one they may. The owner id is now checked.
+- [x] SV-1321 ShelfView text, mixed text, mixed page and image-folder page
+  endpoints only required a login. They now require `PAGE_STREAMING`, like the
+  upstream page endpoint. There is no role hierarchy: an account with only
+  `ADMIN` is refused, exactly as it already was for upstream pages.
+- [x] SV-1322 A transient scan (import) of a folder that contains a PIN-locked
+  library root is refused (`ERR_1017`); the path is normalized first. Symlinks
+  into a locked root are not resolved.
+- [x] SV-1323 TXT: `euc-kr` is decoded as `x-windows-949`, the superset
+  Windows Notepad actually writes, and every decoding failure answers 400
+  `SHELFVIEW_TEXT_ENCODING_UNREADABLE` rather than 500. The server hides
+  error messages (`include-message: never`), so the web client treats a bare
+  400 from the text endpoint as that code and offers the encoding choices.
+- [x] SV-1324 RAR analysis read whole oversized entries to learn their type.
+  RAR4 now reads a 64 KiB prefix, RAR5 decides from the header and inspects
+  only the selected entry. RAR5 is untested on the development PC (its three
+  tests skip without the native library).
+- [x] SV-1325 `__MACOSX/` folders and `._*` twins that macOS adds to archives
+  are skipped, as are non-image entries of a nested CBZ, in the mixed ZIP
+  provider and in the browser-side local archive reader.
+- [x] SV-1326 When a scan recognises a moved file as an existing book, the
+  ShelfView reader state (position, bookmarks, highlights, preferences) now
+  moves to the surviving book before the old row is deleted. The previous/next
+  lookup ignores soft-deleted books. Not moved: series-scoped preferences; a
+  stored fingerprint keeps the old book id until it is rewritten.
+
+Group 2 - reader:
+
+- [x] SV-1327 Phone: the top bar needed 486 px on a 360 px screen. Previous,
+  next and the counter are no longer repeated there when the bottom dock
+  shows them; every button now fits.
+- [x] SV-1328 Continuous scroll: the saved position is restored after a
+  reload, a jump (thumbnail, slider, bookmark) scrolls to its target,
+  PageDown/Space/arrow keys scroll, the end prompt opens at the bottom, and
+  the counter reaches the last page. A failed load of the saved state no
+  longer lets the first page overwrite it.
+- [x] SV-1329 Paged TXT sized pages from the window, not from the area text
+  really gets, and ignored the gap between paragraphs, so a 1440x900 page
+  overflowed by 14 px. The budget now comes from the stage's content box and
+  adds a per-paragraph allowance. Measured: no overflow on 12 sampled pages
+  at 1440x900 and at 360x740. ADR-0009 is unchanged (whole paragraphs only),
+  so a phone page that holds one long paragraph is 40-70% full.
+- [x] SV-1330 Mixed ZIP: the counter read `1 / 1` for every picture. It now
+  reads `item / items · page / pages`, and a picture item in double-page
+  layout turns a whole spread.
+- [x] SV-1331 Reader chrome: on wide screens the settings panel moves the
+  page aside and no longer covers it; a page slider sits in the panel; the
+  thumbnail strip remembers that it was open and numbers its thumbnails; the
+  frame around the page appears only after Tab is pressed; the end prompt
+  says what each button does (`다 읽음으로 표시`, `목록으로 나가기`,
+  `이 쪽에 머물기`).
+- [x] SV-1332 Local reader: an archive that finished opening after the user
+  had picked another file, or left, stayed open. It is closed now.
+
+Group 3 - browsing:
+
+- [x] SV-1333 Removed or unavailable entries (ADR-0023 soft delete) are left
+  out of lists, keep-reading, the search box and search results by default.
+  The `사용할 수 없음` filter still shows them. The API default is unchanged.
+- [x] SV-1334 The series page has a labelled read button: continue the book
+  in progress, else the first unread, else the first. The book page's read
+  button uses the same colour on desktop and phone, and the incognito button
+  says so.
+- [x] SV-1335 A book, series or one-shot that does not exist showed an empty
+  page. It now shows the not-found page, also when reached from another book.
+- [x] SV-1336 Add-library dialog: `추가` is available on the first tab (the
+  forced walk through every tab is gone); a new library scans TXT and image
+  folders by default; the two options that rewrite original files are shown
+  only on a library that already has them on.
+- [x] SV-1337 The empty home screen asks the reader to pick a library and
+  lists them (SV-1201 still holds: nothing opens by itself). The settings
+  tab is kept in the address. The search box says when nothing was found.
+- [x] SV-1338 Dark theme: drawers, cards, lists, tables and dialogs use the
+  navy surface tokens, not Vuetify grey; filled primary/accent buttons use
+  dark text (white on them measured 1.9:1 and 2.4:1). A third title line no
+  longer peeks under a card. The format badge is an icon with a label for
+  screen readers. On a phone the menu button no longer covers the
+  `이어보기` title or the back button.
+- [x] SV-1339 Accessibility and wording: `<html lang>` follows the chosen
+  language; Vuetify's built-in strings are translated; rows that act as
+  buttons say so; a card opens with Enter and shows a focus ring; progress
+  bars and the unread count have names; several Korean labels reworded.
+
+Group 4 - public documents:
+
+- [x] SV-1340 The issue templates linked to a discussion board of a repository
+  that does not exist and to `tales.org`, a domain that is not this
+  project's (FAQ, log location, a download site); `CONTRIBUTING.md` linked to
+  a `CHANGELOG.md` that is not in the repository. Those links, the FAQ
+  checkbox and the download option are removed.
+
+### Verified
+
+- Web UI: lint clean, `tsc --noEmit` clean, 49 suites / 376 tests pass,
+  production build (`SHELFVIEW_SKIP_TSCHECK=true`, as CI and the Docker image
+  build it) completes.
+- Server: `:tales:test --rerun` 226 suites / 1141 tests, 0 failures, 3 skipped
+  (RAR5, no native library here); ktlint clean.
+- Live on a local server with sample media, Chrome at 1440x900 and 360x740,
+  dark and light themes, admin and plain user: every item above except
+  SV-1322, SV-1324, SV-1326 and the encoding retry buttons of SV-1323, which
+  rest on their tests.
+
+### Left for an owner decision
+
+- Splitting a paragraph across TXT pages (ADR-0009) - the only way to fill
+  phone pages.
+- Trimming upstream leftovers still on screen (creator-role filters, the
+  `연재` chip, the metadata tab of the library dialog, collection/read-list
+  options): Phase D, SV-1230 onward, together with the server side.
+- One word for 책 / 도서 / 권; `KiB` (the size string comes from the API).
+- The keep-reading card's checkbox and X (SV-1289/SV-1297 design) and a
+  finished book staying in keep-reading (ADR-0021) were left as designed.
+- Dependency upgrades (`npm audit` lists 26 advisories), upstream merges.
+- The two open items of the 2026-10-23 section (ratio guard grace size,
+  134-megapixel scans).
+- The web UI build with its type checker on fails with 123 errors at
+  `c53f97cd` (126 with this pass; same kinds, same files) - `.vue` script
+  blocks are not type-checked anywhere, because CI and the Docker image skip
+  the checker and `tsc` reads `.ts` only. Clearing them is its own ticket.
+- Unused text: `dialog.edit_library.button_next` in 38 locale files and
+  `SHELFVIEW_NESTED_IMAGE_CHAPTER_UNSUPPORTED_ENTRY` in three.
+- Wrong upstream addresses that can only be corrected by writing the upstream
+  project's real name, which the branding rule removes everywhere else:
+  `docs/UPSTREAM_SYNC.md:8` and `SHELFVIEW_MASTER_DEVELOPMENT_PLAN.md:98`,
+  `:1560-1564`. `README.md:42` already names it for the licence notice.
+- `.github/copilot-instructions.md` and `.github/prompts/` still point to the
+  untracked `AGENTS.md`.
+- CI builds `tales/docker/Dockerfile.tpl`; production runs
+  `Dockerfile.web-tales`. The deployed image is not what CI verifies.
+- Production: whether any library has `CBZ 자동 변환` or `확장자 복구` on
+  (both rewrite original files), and how the server checkout follows the
+  rewritten history at the next deploy.

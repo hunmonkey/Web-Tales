@@ -34,6 +34,21 @@ class Rar5ExtractorTest {
   }
 
   @Test
+  fun `given rar5 with non image entries over image byte limit when parsing for entries then lists them without rejecting archive`() {
+    assumeTrue(runCatching { Archive.isAvailable() }.getOrDefault(false), "RAR5 native support is unavailable")
+    archiveProperties.maxImageBytes = 3107
+    val videoDetector = mockk<ContentDetector>()
+    every { videoDetector.detectMediaType(any<InputStream>()) } returns "video/mp4"
+    every { videoDetector.isImage(any()) } returns false
+    val extractor = Rar5Extractor(videoDetector, imageAnalyzer, archiveProperties)
+
+    val entries = extractor.getEntries(ClassPathResource("archives/rar5.rar").file.toPath(), false)
+
+    assertThat(entries).isNotEmpty
+    assertThat(entries).allMatch { it.mediaType == "video/mp4" && it.comment == null }
+  }
+
+  @Test
   fun `rar5 parser failure log omits raw parser message when native support is available`() {
     assumeTrue(runCatching { Archive.isAvailable() }.getOrDefault(false), "RAR5 native support is unavailable")
     val failingDetector = mockk<ContentDetector>()

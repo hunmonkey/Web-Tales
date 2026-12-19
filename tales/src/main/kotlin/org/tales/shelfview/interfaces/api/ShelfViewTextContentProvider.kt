@@ -109,18 +109,19 @@ class ShelfViewTextContentProvider(
     requestedEncoding: String?,
   ): DecodedText {
     val requested = requestedEncoding?.let { normalizeEncoding(it) }
-    if (requested != null) return DecodedText(decodeStrict(bytes.stripUtf8Bom(), charsetFor(requested)), requested)
-
-    if (bytes.hasUtf8Bom()) return DecodedText(decodeStrict(bytes.stripUtf8Bom(), Charsets.UTF_8), UTF_8)
-
     return try {
-      DecodedText(decodeStrict(bytes, Charsets.UTF_8), UTF_8)
-    } catch (_: CharacterCodingException) {
-      try {
-        DecodedText(decodeStrict(bytes, EUC_KR_CHARSET), EUC_KR)
-      } catch (_: CharacterCodingException) {
-        throw ResponseStatusException(HttpStatus.BAD_REQUEST, "SHELFVIEW_TEXT_ENCODING_UNREADABLE")
+      when {
+        requested != null -> DecodedText(decodeStrict(bytes.stripUtf8Bom(), charsetFor(requested)), requested)
+        bytes.hasUtf8Bom() -> DecodedText(decodeStrict(bytes.stripUtf8Bom(), Charsets.UTF_8), UTF_8)
+        else ->
+          try {
+            DecodedText(decodeStrict(bytes, Charsets.UTF_8), UTF_8)
+          } catch (_: CharacterCodingException) {
+            DecodedText(decodeStrict(bytes, EUC_KR_CHARSET), EUC_KR)
+          }
       }
+    } catch (_: CharacterCodingException) {
+      throw ResponseStatusException(HttpStatus.BAD_REQUEST, "SHELFVIEW_TEXT_ENCODING_UNREADABLE")
     }
   }
 
@@ -185,7 +186,9 @@ class ShelfViewTextContentProvider(
     const val UTF_8 = "utf-8"
     const val EUC_KR = "euc-kr"
 
-    val EUC_KR_CHARSET: Charset = Charset.forName("EUC-KR")
+    // Windows-949 is the superset Korean TXT files are really saved in; strict EUC-KR
+    // rejects every syllable outside the 2,350 of KS X 1001. The label stays "euc-kr".
+    val EUC_KR_CHARSET: Charset = Charset.forName("x-windows-949")
     val PARAGRAPH_BREAK = Regex("\n[ \t]*\n+")
     val UTF_8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
   }

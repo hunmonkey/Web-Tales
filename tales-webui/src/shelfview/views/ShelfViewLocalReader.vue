@@ -144,6 +144,7 @@ export default Vue.extend({
   name: 'ShelfViewLocalReader',
   data: () => ({
     archive: undefined as ShelfViewLocalArchiveBook | undefined,
+    openRequest: 0,
     pageIndex: 0,
     loading: false,
     errorMessage: '',
@@ -185,9 +186,18 @@ export default Vue.extend({
       this.loading = true
       this.errorMessage = ''
       this.closeCurrentArchive()
+      const request = this.openRequest
 
       try {
-        this.archive = await openShelfViewLocalArchiveFile(file)
+        const archive = await openShelfViewLocalArchiveFile(file)
+        // Extraction takes seconds on a big archive. If another file was
+        // picked or the reader was left meanwhile, nothing would ever close
+        // this one, and its page images would stay in memory until reload.
+        if (request !== this.openRequest) {
+          archive.close()
+          return
+        }
+        this.archive = archive
         this.pageIndex = 0
         await this.$nextTick()
         const stage = this.$refs.stage as HTMLElement | undefined
@@ -227,6 +237,7 @@ export default Vue.extend({
       this.closeCurrentArchive()
     },
     closeCurrentArchive() {
+      this.openRequest += 1
       this.archive?.close()
       this.archive = undefined
       this.pageIndex = 0

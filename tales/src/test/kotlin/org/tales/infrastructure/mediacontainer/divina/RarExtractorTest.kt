@@ -80,6 +80,27 @@ class RarExtractorTest {
   }
 
   @Test
+  fun `given rar with non image entries over image byte limit when parsing for entries then lists them without rejecting archive`() {
+    archiveProperties.maxImageBytes = 3107
+    val prefixes = mutableListOf<ByteArray>()
+    val videoDetector = mockk<ContentDetector>()
+    every { videoDetector.detectMediaType(any<InputStream>()) } answers {
+      prefixes += firstArg<InputStream>().readAllBytes()
+      "video/mp4"
+    }
+    every { videoDetector.isImage(any()) } returns false
+    val extractor = RarExtractor(videoDetector, imageAnalyzer, archiveProperties)
+
+    val entries = extractor.getEntries(ClassPathResource("archives/rar4.rar").file.toPath(), true)
+
+    Assertions.assertThat(entries).hasSize(3)
+    Assertions.assertThat(entries).allMatch { it.mediaType == "video/mp4" && it.dimension == null && it.fileSize == 3108L }
+    // Each entry is cut off after its first bytes; the next one must still start at its own beginning.
+    Assertions.assertThat(prefixes).hasSize(3)
+    Assertions.assertThat(prefixes).allMatch { it.size == 3107 && String(it, 1, 3, Charsets.US_ASCII) == "PNG" }
+  }
+
+  @Test
   fun `given rar entry over image byte limit when reading page then rejects before allocation`() {
     archiveProperties.maxImageBytes = 3107
     val fileResource = ClassPathResource("archives/rar4.rar")

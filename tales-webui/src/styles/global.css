@@ -87,6 +87,40 @@ html {
     --tales-card-shadow-hover: 0 20px 46px rgba(0, 0, 0, 0.4);
 }
 
+/* Vuetify's dark theme paints its surfaces neutral grey (#1E1E1E cards and
+   lists, #272727 toolbars, #363636 drawers) while the Tales tokens are navy,
+   so one dark screen showed three unrelated greys beside the navy page.
+   The parent is in each selector to outrank Vuetify's own rules, whose position
+   relative to this file is not guaranteed. A `color` prop still wins: Vuetify
+   writes those with `!important`. */
+.v-application .theme--dark.v-card,
+.v-application .theme--dark.v-sheet,
+.v-application .theme--dark.v-list,
+.v-application .theme--dark.v-navigation-drawer,
+.v-application .theme--dark.v-data-table,
+.v-application .theme--dark.v-tabs-items,
+.v-application .theme--dark.v-tabs > .v-tabs-bar,
+.v-application .theme--dark.v-expansion-panels .v-expansion-panel {
+    background-color: var(--tales-surface);
+}
+
+.v-application .theme--dark.v-toolbar.v-sheet,
+.v-application .theme--dark.v-footer {
+    background-color: var(--tales-surface-soft);
+}
+
+/* In the dark theme the brand colours are light tints, and Vuetify writes
+   white on every filled coloured button and chip: 1.9:1 on the blue, 2.4:1 on
+   the salmon. The page's own dark ink reads at 9:1 and 8:1 on them. */
+.v-application .theme--dark.v-btn.v-btn--has-bg.primary,
+.v-application .theme--dark.v-btn.v-btn--has-bg.secondary,
+.v-application .theme--dark.v-btn.v-btn--has-bg.accent,
+.v-application .theme--dark.v-chip:not(.v-chip--outlined).primary,
+.v-application .theme--dark.v-chip:not(.v-chip--outlined).secondary,
+.v-application .theme--dark.v-chip:not(.v-chip--outlined).accent {
+    color: #0b111a;
+}
+
 .v-application {
     background: var(--tales-app-background) !important;
     color: var(--tales-text);
@@ -359,11 +393,22 @@ html {
     transform: translateY(-4px);
 }
 
+/* The card is a tab stop; Vuetify's own focus mark is a faint overlay that the
+   cover hides. */
+.item-card-surface.v-card:focus-visible {
+    outline: 2px solid var(--v-primary-base);
+    outline-offset: 2px;
+}
+
 .item-card-surface .v-card__subtitle {
     color: var(--tales-text);
     font-weight: 700;
     line-height: 1.35;
     padding: 12px 12px 6px;
+    /* The card sets an inline `height: 4em`, sized for Vuetify's taller lines.
+       At this line height that left 6px under the second line, where the top
+       of a third line showed through. Two lines plus the `pa-2 pb-1` padding. */
+    height: calc(2.7em + 12px) !important;
 }
 
 .item-card-surface .v-card__text {
@@ -487,5 +532,13 @@ html {
    menu button sits while the drawer is closed. Reserve room for it so the first
    control in the bar never hides underneath. */
 .app-shell--menu-visible .sticky-bar .v-toolbar__content {
-    padding-inline-start: 56px;
+    /* 64, not 56: Vuetify pulls a leading icon button 12px to the left, which
+       put the back button's tap area 8px under the menu button. */
+    padding-inline-start: 64px;
+}
+
+/* The keep-reading screen has no sticky bar, so its heading started right under
+   that same button: on a phone the button sat on top of the "이어보기" title. */
+.app-shell--menu-visible .dashboard__heading {
+    padding-inline-start: 48px;
 }

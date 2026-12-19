@@ -26,6 +26,7 @@ export class MixedContentAdapter implements ReaderAdapter {
   private currentItemIndex = 0
   private currentAdapter: MixedItemAdapter | undefined
   private charsPerPage = 0
+  private paragraphOverhead = 0
   private openRequestId = 0
 
   constructor(
@@ -57,11 +58,12 @@ export class MixedContentAdapter implements ReaderAdapter {
    * in screenfuls like a standalone TXT. A budget of zero keeps the original
    * one-paragraph-per-page behaviour, which is what the other layouts want.
    */
-  setPagination(charsPerPage: number): void {
+  setPagination(charsPerPage: number, paragraphOverhead = 0): void {
     this.charsPerPage = Number.isFinite(charsPerPage) && charsPerPage > 0 ? Math.floor(charsPerPage) : 0
+    this.paragraphOverhead = paragraphOverhead
 
     const adapter = this.currentAdapter
-    if (adapter instanceof TextReflowAdapter) adapter.setPagination(this.charsPerPage)
+    if (adapter instanceof TextReflowAdapter) adapter.setPagination(this.charsPerPage, this.paragraphOverhead)
   }
 
   async next(): Promise<void> {
@@ -175,6 +177,10 @@ export class MixedContentAdapter implements ReaderAdapter {
     return locator.kind === 'PAGE' ? locator.page : locator.paragraph
   }
 
+  getItemsCount(): number {
+    return this.items.length
+  }
+
   getCurrentContentCount(): number {
     const adapter = this.requireCurrentAdapter()
     if (adapter instanceof FixedPageAdapter) return adapter.getPagesCount()
@@ -258,7 +264,7 @@ export class MixedContentAdapter implements ReaderAdapter {
       return false
     }
 
-    if (adapter instanceof TextReflowAdapter) adapter.setPagination(this.charsPerPage)
+    if (adapter instanceof TextReflowAdapter) adapter.setPagination(this.charsPerPage, this.paragraphOverhead)
     this.currentAdapter?.destroy()
     this.currentAdapter = adapter
     this.currentItemIndex = itemIndex

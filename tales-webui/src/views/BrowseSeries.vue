@@ -191,8 +191,19 @@
                 </v-row>
               </read-more>
 
-              <v-row class="align-center" v-if="canDownload">
-                <v-col cols="auto">
+              <v-row class="align-center" v-if="readTargetLocation || canDownload">
+                <v-col cols="auto" v-if="readTargetLocation">
+                  <!-- The page listed every volume but offered no way to just read: the
+                       reader was three taps further in, behind a cover and a book page. -->
+                  <v-btn color="accent"
+                         :to="readTargetLocation"
+                         data-testid="series-read"
+                  >
+                    <v-icon left small>mdi-book-open-page-variant</v-icon>
+                    {{ readTargetLabel }}
+                  </v-btn>
+                </v-col>
+                <v-col cols="auto" v-if="canDownload">
                   <v-btn :title="$t('menu.download_series')"
                          small
                          :href="fileUrl">
@@ -252,8 +263,19 @@
         </read-more>
 
         <!--   Download button     -->
-        <v-row class="align-center" v-if="canDownload">
-          <v-col cols="auto">
+        <v-row class="align-center" v-if="readTargetLocation || canDownload">
+          <v-col cols="auto" v-if="readTargetLocation">
+            <!-- The page listed every volume but offered no way to just read: the
+                 reader was three taps further in, behind a cover and a book page. -->
+            <v-btn color="accent"
+                   :to="readTargetLocation"
+                   data-testid="series-read"
+            >
+              <v-icon left small>mdi-book-open-page-variant</v-icon>
+              {{ readTargetLabel }}
+            </v-btn>
+          </v-col>
+          <v-col cols="auto" v-if="canDownload">
             <v-btn :title="$t('menu.download_series')"
                    small
                    :href="fileUrl">
@@ -489,6 +511,7 @@ import ItemCard from '@/components/ItemCard.vue'
 import SeriesActionsMenu from '@/components/menus/SeriesActionsMenu.vue'
 import PageSizeSelect from '@/components/PageSizeSelect.vue'
 import {parseQuerySort} from '@/functions/query-params'
+import {getBookReadRouteFromMedia} from '@/functions/book-format'
 import {seriesFileUrl, seriesThumbnailUrl} from '@/functions/urls'
 import {MediaProfile, ReadStatus} from '@/types/enum-books'
 import {
@@ -592,6 +615,7 @@ export default Vue.extend({
       series: {} as SeriesDto,
       context: {} as Context,
       books: [] as BookDto[],
+      readTarget: undefined as BookDto | undefined,
       selectedBooks: [] as BookDto[],
       page: 1,
       pageSize: 20,
@@ -717,6 +741,21 @@ export default Vue.extend({
     canDownload(): boolean {
       return this.$store.getters.meFileDownload && !this.unavailable
     },
+    readTargetLocation(): RawLocation | undefined {
+      const book = this.readTarget
+      if (!book || book.media.status !== 'READY' || !this.$store.getters.mePageStreaming || this.unavailable) return undefined
+      return {
+        name: getBookReadRouteFromMedia(book.media),
+        params: {bookId: book.id},
+        query: {context: this.context.origin, contextId: this.context.id},
+      }
+    },
+    readTargetLabel(): string {
+      const progress = this.readTarget?.readProgress
+      if (progress && !progress.completed) return this.$t('browse_series.read_continue').toString()
+      if (!progress && this.series.booksReadCount > 0) return this.$t('browse_series.read_next').toString()
+      return this.$t('browse_series.read_first').toString()
+    },
     fileUrl(): string {
       return seriesFileUrl(this.seriesId)
     },
@@ -774,6 +813,9 @@ export default Vue.extend({
       if (this.$_.has(val, 'metadata.title')) {
         document.title = `Tales - ${val.metadata.title}`
       }
+      // The series is fetched again whenever reading progress moves, which is
+      // also when the book the read button opens can change.
+      if (val.id) this.loadReadTarget(val.id)
     },
   },
   created() {
@@ -942,6 +984,22 @@ export default Vue.extend({
         this.reloadSeries()
       }
     },
+    // What the read button opens: the volume being read, else the first unread
+    // one, else the first. A removed file is skipped, since it cannot open.
+    async loadReadTarget(seriesId: string) {
+      const first = async (status?: ReadStatus) => (await this.$talesBooks.getBooksList({
+        condition: new SearchConditionAllOfBook([
+          new SearchConditionSeriesId(new SearchOperatorIs(seriesId)),
+          new SearchConditionDeleted(new SearchOperatorIsFalse()),
+          ...(status ? [new SearchConditionReadStatus(new SearchOperatorIs(status))] : []),
+        ]),
+      }, {size: 1, sort: ['metadata.numberSort']})).content[0] as BookDto | undefined
+      try {
+        this.readTarget = await first(ReadStatus.IN_PROGRESS) || await first(ReadStatus.UNREAD) || await first()
+      } catch (e) {
+        this.readTarget = undefined
+      }
+    },
     reloadPage: throttle(function (this: any) {
       this.loadPage(this.seriesId, this.page, this.sortActive)
     }, 1000),
@@ -956,6 +1014,8 @@ export default Vue.extend({
           // for the cases where we can't change the origin target route because we don't have the full BookDto
           if (this.series.oneshot) this.$router.replace({name: 'browse-oneshot', params: {seriesId: this.seriesId}})
         })
+        // Gone, or never there: say so instead of leaving the page blank.
+        .catch(() => this.$router.replace({name: 'notfound', params: {pathMatch: this.$route.path}}))
       // parse query params to get context and contextId
       if (this.$route.query.contextId && this.$route.query.context
         && Object.values(ContextOrigin).includes(this.$route.query.context as ContextOrigin)) {
@@ -1007,6 +1067,10 @@ export default Vue.extend({
       if (this.filters.tag && this.filters.tag.length > 0) this.filtersMode?.tag?.allOf ? conditions.push(new SearchConditionAllOfBook(this.filters.tag)) : conditions.push(new SearchConditionAnyOfBook(this.filters.tag))
       if (this.filters.mediaProfile && this.filters.mediaProfile.length > 0) this.filtersMode?.mediaProfile?.allOf ? conditions.push(new SearchConditionAllOfBook(this.filters.mediaProfile)) : conditions.push(new SearchConditionAnyOfBook(this.filters.mediaProfile))
       if (this.filters.deleted && this.filters.deleted.length > 0) conditions.push(...this.filters.deleted)
+      // What was removed from the library, or has lost its file, stays out of
+      // the list until the "unavailable" filter asks for it (SV-1298 removes by
+      // soft delete, so without this a removed entry never left the screen).
+      else conditions.push(new SearchConditionDeleted(new SearchOperatorIsFalse()))
       authorRoles.forEach((role: string) => {
         if (role in this.filters) {
           const authorConditions = this.filters[role].map((name: string) => {

@@ -45,6 +45,9 @@ export default Vue.extend({
         loadLocale(val).then(loaded => {
           if (!loaded || request !== this.localeLoadRequest || this.$store.state.persistedState.locale !== val) return
           this.$i18n.locale = val
+          // index.html says `en`; a Korean page announced as English is read
+          // aloud with the wrong voice and offered for translation.
+          document.documentElement.lang = val
           this.$vuetify.rtl = (this.$t('common.locale_rtl') === 'true')
         })
       },

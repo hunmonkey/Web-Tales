@@ -727,6 +727,35 @@ class BookControllerTest(
         .get("/api/v1/books/${book3.id}/next")
         .andExpect { status { isNotFound() } }
     }
+
+    @Test
+    @WithMockCustomUser
+    fun `given series with a removed book when getting siblings then the removed book is skipped`() {
+      val book1 = makeBook("1", libraryId = library.id)
+      val book2 = makeBook("2", libraryId = library.id)
+      val book3 = makeBook("3", libraryId = library.id)
+      makeSeries(name = "series", libraryId = library.id).let { series ->
+        seriesLifecycle.createSeries(series).also { created ->
+          val books = listOf(book1, book2, book3)
+          seriesLifecycle.addBooks(created, books)
+          seriesLifecycle.sortBooks(created)
+        }
+      }
+      bookLifecycle.softDeleteMany(listOf(bookRepository.findByIdOrNull(book2.id)!!))
+
+      mockMvc
+        .get("/api/v1/books/${book1.id}/next")
+        .andExpect {
+          status { isOk() }
+          jsonPath("$.name") { value("3") }
+        }
+      mockMvc
+        .get("/api/v1/books/${book3.id}/previous")
+        .andExpect {
+          status { isOk() }
+          jsonPath("$.name") { value("1") }
+        }
+    }
   }
 
   @Nested
@@ -806,6 +835,39 @@ class BookControllerTest(
           jsonPath("$.url") { value(containsString("1.cbr")) }
         }
     }
+  }
+
+  @Test
+  @WithMockCustomUser
+  fun `given two books when getting a thumbnail by id through the other book then returns not found`() {
+    makeSeries(name = "series", libraryId = library.id).let { series ->
+      seriesLifecycle.createSeries(series).also { created ->
+        val books = listOf(makeBook("1", libraryId = library.id), makeBook("2", libraryId = library.id))
+        seriesLifecycle.addBooks(created, books)
+      }
+    }
+
+    val (owner, other) = bookRepository.findAll().toList()
+    val thumbnail =
+      bookLifecycle.addThumbnailForBook(
+        ThumbnailBook(
+          thumbnail = Random.nextBytes(100),
+          bookId = owner.id,
+          type = ThumbnailBook.Type.GENERATED,
+          fileSize = 0,
+          mediaType = "",
+          dimension = Dimension(0, 0),
+        ),
+        MarkSelectedPreference.YES,
+      )
+
+    mockMvc
+      .get("/api/v1/books/${owner.id}/thumbnails/${thumbnail.id}")
+      .andExpect { status { isOk() } }
+
+    mockMvc
+      .get("/api/v1/books/${other.id}/thumbnails/${thumbnail.id}")
+      .andExpect { status { isNotFound() } }
   }
 
   @Nested

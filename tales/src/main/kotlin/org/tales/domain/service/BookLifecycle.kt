@@ -231,8 +231,11 @@ class BookLifecycle(
     }
   }
 
-  fun getThumbnailBytesByThumbnailId(thumbnailId: String): TypedBytes? =
-    thumbnailBookRepository.findByIdOrNull(thumbnailId)?.let { thumbnail ->
+  fun getThumbnailBytesByThumbnailId(
+    bookId: String,
+    thumbnailId: String,
+  ): TypedBytes? =
+    thumbnailBookRepository.findByIdOrNull(thumbnailId)?.takeIf { it.bookId == bookId }?.let { thumbnail ->
       getBytesFromThumbnailBook(thumbnail)?.let { bytes ->
         TypedBytes(bytes, thumbnail.mediaType)
       }

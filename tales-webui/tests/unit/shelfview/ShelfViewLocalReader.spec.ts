@@ -84,6 +84,21 @@ describe('ShelfViewLocalReader', () => {
     expect(error.text()).not.toContain('supported image pages')
   })
 
+  it('closes an archive that finishes opening after the reader was left', async () => {
+    const close = jest.fn()
+    let finish: (book: unknown) => void = () => undefined
+    openLocalArchive.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const wrapper = mountLocalReader()
+
+    const opening = (wrapper.vm as any).openFile(file('big.cbz'))
+    wrapper.destroy()
+    finish({title: 'Big', pages: [], close})
+    await opening
+
+    expect(close).toHaveBeenCalledTimes(1)
+    expect((wrapper.vm as any).archive).toBeUndefined()
+  })
+
   it('cleans up the opened archive on destroy', async () => {
     const close = jest.fn()
     openLocalArchive.mockResolvedValue({
